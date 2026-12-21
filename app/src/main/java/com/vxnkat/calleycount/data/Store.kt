@@ -1,0 +1,222 @@
+package com.vxnkat.calleycount.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** Everything is kept in one small JSON file inside the app's private storage. */
+class Store(private val ctx: Context) {
+    private val file = File(ctx.filesDir, "calleycount.json")
+    private val stickerDir = File(ctx.filesDir, "stickers").also { it.mkdirs() }
+    private val bitmapCache = HashMap<Long, Bitmap?>()
+    private var lastId = 0L
+
+    var items: List<Item> = emptyList()
+        private set
+    var stickers: List<Sticker> = emptyList()
+        private set
+
+    init {
+        load()
+    }
+
+    private fun load() {
+        if (!file.exists()) return
+        try {
+            val root = JSONObject(file.readText())
+            items = readItems(root.optJSONArray("items"))
+            stickers = readStickers(root.optJSONArray("stickers"))
+            lastId = (items.map { it.id } + stickers.map { it.id }).maxOrNull() ?: 0L
+        } catch (e: Exception) {
+            // Keep the unreadable file instead of overwriting it with an empty one.
+            file.renameTo(File(ctx.filesDir, "calleycount.bad.json"))
+        }
+    }
+
+    private fun readItems(a: JSONArray?): List<Item> {
+        val out = ArrayList<Item>()
+        if (a == null) return out
+        for (n in 0 until a.length()) {
+            val o = a.optJSONObject(n) ?: continue
+            try {
+                out.add(
+                    Item(
+                        id = o.getLong("id"),
+                        title = o.optString("title", ""),
+                        kind = Kind.of(o.optString("kind")),
+                        epochDay = o.getLong("day"),
+                        minutes = o.optInt("min", -1),
+                        emoji = o.optString("emoji", "📅"),
+                        category = Category.of(o.optString("cat")),
+                        repeat = Repeat.of(o.optString("repeat")),
+                        reminder = o.optInt("rem", -1),
+                        note = o.optString("note", ""),
+                    ),
+                )
+            } catch (e: Exception) {
+                // skip a broken entry
+            }
+        }
+        return out
+    }
+
+    private fun readStickers(a: JSONArray?): List<Sticker> {
+        val out = ArrayList<Sticker>()
+        if (a == null) return out
+        for (n in 0 until a.length()) {
+            val o = a.optJSONObject(n) ?: continue
+            try {
+                out.add(Sticker(o.getLong("id"), o.getLong("day"), o.optString("emoji", "⭐"), o.optBoolean("img", false)))
+            } catch (e: Exception) {
+                // skip a broken entry
+            }
+        }
+        return out
+    }
+
+    private fun itemJson(i: Item): JSONObject = JSONObject().apply {
+        put("id", i.id)
+        put("title", i.title)
+        put("kind", i.kind.key)
+        put("day", i.epochDay)
+        put("min", i.minutes)
+        put("emoji", i.emoji)
+        put("cat", i.category.key)
+        put("repeat", i.repeat.key)
+        put("rem", i.reminder)
+        put("note", i.note)
+    }
+
+    private fun toJson(withImages: Boolean): JSONObject {
+        val root = JSONObject()
+        root.put("app", "Calley Count")
+        root.put("format", 1)
+        val ia = JSONArray()
+        items.forEach { ia.put(itemJson(it)) }
+        root.put("items", ia)
+        val sa = JSONArray()
+        stickers.forEach { st ->
+            val o = JSONObject()
+            o.put("id", st.id)
+            o.put("day", st.epochDay)
+            o.put("emoji", st.emoji)
+            o.put("img", st.hasImage)
+            if (withImages && st.hasImage) {
+                val f = File(stickerDir, "${st.id}.png")
+                if (f.exists()) o.put("imgData", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+            }
+            sa.put(o)
+        }
+        root.put("stickers", sa)
+        return root
+    }
+
+    private fun save() {
+        val tmp = File(ctx.filesDir, "calleycount.json.tmp")
+        tmp.writeText(toJson(false).toString())
+        if (!tmp.renameTo(file)) {
+            file.writeText(tmp.readText())
+            tmp.delete()
+        }
+    }
+
+    fun newId(): Long {
+        lastId = maxOf(System.currentTimeMillis(), lastId + 1)
+        return lastId
+    }
+
+    fun upsert(item: Item) {
+        items = if (items.any { it.id == item.id }) items.map { if (it.id == item.id) item else it } else items + item
+        save()
+    }
+
+    fun delete(id: Long) {
+        items = items.filter { it.id != id }
+        save()
+    }
+
+    fun addSticker(epochDay: Long, emoji: String, image: Bitmap?): Sticker {
+        val id = newId()
+        if (image != null) {
+            File(stickerDir, "$id.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val st = Sticker(id, epochDay, emoji, image != null)
+        stickers = stickers + st
+        save()
+        return st
+    }
+
+    fun deleteSticker(id: Long) {
+        File(stickerDir, "$id.png").delete()
+        bitmapCache.remove(id)
+        stickers = stickers.filter { it.id != id }
+        save()
+    }
+
+    fun stickerBitmap(id: Long): Bitmap? = bitmapCache.getOrPut(id) {
+        val f = File(stickerDir, "$id.png")
+        if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
+    }
+
+    /** Reads a gallery picture, crops it square and shrinks it to a small sticker. */
+    fun decodeSticker(uri: Uri, target: Int = 192): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= target && bounds.outHeight / (sample * 2) >= target) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+            val side = minOf(bmp.width, bmp.height)
+            val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            Bitmap.createScaledBitmap(square, target, target, true)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun exportJson(): String = toJson(true).toString(2)
+
+    /** True if [text] looks like a Calley Count backup. */
+    fun isValidBackup(text: String): Boolean = try {
+        JSONObject(text).has("items")
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Replaces everything with the contents of a backup. Returns false if it could not be read. */
+    fun importJson(text: String): Boolean {
+        return try {
+            val root = JSONObject(text)
+            val newItems = readItems(root.optJSONArray("items"))
+            val newStickers = readStickers(root.optJSONArray("stickers"))
+            stickerDir.listFiles()?.forEach { it.delete() }
+            bitmapCache.clear()
+            val sa = root.optJSONArray("stickers")
+            if (sa != null) {
+                for (n in 0 until sa.length()) {
+                    val o = sa.optJSONObject(n) ?: continue
+                    val data = o.optString("imgData", "")
+                    if (data.isNotEmpty()) {
+                        File(stickerDir, "${o.optLong("id")}.png").writeBytes(Base64.decode(data, Base64.NO_WRAP))
+                    }
+                }
+            }
+            items = newItems
+            stickers = newStickers.map { st ->
+                if (st.hasImage && !File(stickerDir, "${st.id}.png").exists()) st.copy(hasImage = false) else st
+            }
+            lastId = maxOf(lastId, (items.map { it.id } + stickers.map { it.id }).maxOrNull() ?: 0L)
+            save()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+}

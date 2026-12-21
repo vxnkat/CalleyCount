@@ -1,0 +1,93 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v1.0.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clean and validate the tag
+        id: tag
+        env:
+          RAW_TAG: ${{ inputs.tag }}
+        run: |
+          T="$(printf '%s' "$RAW_TAG" | tr -d '[:space:]')"
+          case "$T" in
+            v*) ;;
+            *) T="v$T" ;;
+          esac
+          if ! printf '%s' "$T" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Tag '$T' is not valid. Use the form v1.0.0"
+            exit 1
+          fi
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+          echo "version=${T#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::No signing key found. Add the 4 repository secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) so every update installs over the old app. See README > Signing."
+            exit 1
+          fi
+          KP="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          echo "$KEYSTORE_BASE64" | base64 -d > calleycount.jks
+          printf 'storeFile=../calleycount.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KP" > keystore.properties
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease \
+            -PappVersionName=${{ steps.tag.outputs.version }} \
+            -PappVersionCode=${{ github.run_number }}
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/release/app-release.apk "CalleyCount-${{ steps.tag.outputs.tag }}.apk"
+
+      - name: Create the tag at the built commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git tag "${{ steps.tag.outputs.tag }}" "$GITHUB_SHA"
+          git push origin "${{ steps.tag.outputs.tag }}"
+
+      - name: Fill the release notes
+        run: |
+          sed -e "s/__TAG__/${{ steps.tag.outputs.tag }}/g" \
+              -e "s/__VERSION__/${{ steps.tag.outputs.version }}/g" \
+              .github/release-template.md > release-notes.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: Calley Count ${{ steps.tag.outputs.tag }}
+          body_path: release-notes.md
+          files: CalleyCount-${{ steps.tag.outputs.tag }}.apk
+
+      - name: Delete signing files
+        if: always()
+        run: rm -f calleycount.jks keystore.properties

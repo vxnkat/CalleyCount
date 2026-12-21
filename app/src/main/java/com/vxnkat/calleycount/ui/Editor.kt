@@ -1,0 +1,411 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.vxnkat.calleycount.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.vxnkat.calleycount.AppState
+import com.vxnkat.calleycount.Confirm
+import com.vxnkat.calleycount.EditorRequest
+import com.vxnkat.calleycount.StickerRequest
+import com.vxnkat.calleycount.data.Category
+import com.vxnkat.calleycount.data.Dates
+import com.vxnkat.calleycount.data.Item
+import com.vxnkat.calleycount.data.Kind
+import com.vxnkat.calleycount.data.Repeat
+
+private val CountUpPresets = listOf(
+    "Smoke-free" to "🚭", "New habit" to "🌱", "Training" to "🏃", "Reading" to "📚",
+    "Project" to "💼", "Fresh start" to "🎁", "Milestone" to "🏆",
+)
+
+@Composable
+fun EmojiGrid(selected: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        EmojiChoices.chunked(8).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { e ->
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (e == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onPick(e) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(e, fontSize = 19.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun CustomReminderDialog(onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    var num by remember { mutableStateOf("30") }
+    var unit by remember { mutableIntStateOf(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Custom reminder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = num,
+                    onValueChange = { v -> num = v.filter { it.isDigit() }.take(4) },
+                    singleLine = true,
+                    label = { Text("How long before") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip("Minutes", unit == 0) { unit = 0 }
+                    ChoiceChip("Hours", unit == 1) { unit = 1 }
+                    ChoiceChip("Days", unit == 2) { unit = 2 }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val n = num.toIntOrNull() ?: 0
+                onPick(n * (if (unit == 0) 1 else if (unit == 1) 60 else 1440))
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun ItemEditor(s: AppState, req: EditorRequest) {
+    val editing = req.item
+    var title by remember { mutableStateOf(editing?.title ?: "") }
+    var kind by remember { mutableStateOf(editing?.kind ?: req.kind) }
+    var date by remember { mutableStateOf(editing?.date ?: req.date) }
+    var minutes by remember { mutableIntStateOf(editing?.minutes ?: -1) }
+    var category by remember { mutableStateOf(editing?.category ?: Category.EVENT) }
+    var emoji by remember { mutableStateOf(editing?.emoji ?: Category.EVENT.emoji) }
+    var repeat by remember { mutableStateOf(editing?.repeat ?: Repeat.NONE) }
+    var reminder by remember { mutableIntStateOf(editing?.reminder ?: 0) }
+    var note by remember { mutableStateOf(editing?.note ?: "") }
+    var dateDlg by remember { mutableStateOf(false) }
+    var timeDlg by remember { mutableStateOf(false) }
+    var reminderDlg by remember { mutableStateOf(false) }
+    var customDlg by remember { mutableStateOf(false) }
+    var repeatDlg by remember { mutableStateOf(false) }
+
+    BackHandler { s.editor = null }
+
+    fun save() {
+        val t = title.trim()
+        if (t.isEmpty()) {
+            s.toast("Add a title first")
+            return
+        }
+        val item = Item(
+            id = editing?.id ?: s.store.newId(),
+            title = t,
+            kind = kind,
+            epochDay = date.toEpochDay(),
+            minutes = if (kind == Kind.EVENT) minutes else -1,
+            emoji = emoji.ifBlank { category.emoji },
+            category = category,
+            repeat = if (kind == Kind.COUNT_UP) Repeat.NONE else repeat,
+            reminder = if (kind == Kind.COUNT_UP) -1 else reminder,
+            note = note.trim(),
+        )
+        s.saveItem(item)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+    ) {
+        TopBar(
+            if (editing == null) "New ${kind.label.lowercase()}" else "Edit ${kind.label.lowercase()}",
+            onBack = { s.editor = null },
+        ) {
+            TextButton(onClick = { save() }) {
+                Text("Save", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .imePadding()
+                .navigationBarsPadding(),
+        ) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(80) },
+                label = { Text("Title") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+            )
+
+            Label("Type")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Event", kind == Kind.EVENT) { kind = Kind.EVENT }
+                ChoiceChip("Count up", kind == Kind.COUNT_UP) { kind = Kind.COUNT_UP }
+                ChoiceChip("Count down", kind == Kind.COUNT_DOWN) { kind = Kind.COUNT_DOWN }
+            }
+            if (kind == Kind.COUNT_UP && editing == null) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CountUpPresets.forEach { (name, em) ->
+                        ChoiceChip("$em $name", title == name) {
+                            title = name
+                            emoji = em
+                        }
+                    }
+                }
+            }
+
+            Label(if (kind == Kind.COUNT_UP) "Starting date" else "Date")
+            Panel {
+                SettingRow(Ic.Calendar, "Date", Dates.fmtShort(date), divider = kind == Kind.EVENT) { dateDlg = true }
+                if (kind == Kind.EVENT) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon22(Ic.Clock)
+                        Spacer(Modifier.width(14.dp))
+                        Text("All day", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = minutes < 0, onCheckedChange = { minutes = if (it) -1 else 9 * 60 })
+                    }
+                    if (minutes >= 0) {
+                        SettingRow(Ic.Clock, "Time", Dates.fmtTime(minutes), divider = false) { timeDlg = true }
+                    }
+                }
+            }
+
+            Label("Category")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Category.entries.forEach { c ->
+                    ChoiceChip("${c.emoji} ${c.label}", category == c) {
+                        if (emoji == category.emoji) emoji = c.emoji
+                        category = c
+                    }
+                }
+            }
+
+            Label("Sticker")
+            Panel {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EmojiGrid(emoji) { emoji = it }
+                    OutlinedTextField(
+                        value = emoji,
+                        onValueChange = { emoji = lastGrapheme(it) },
+                        label = { Text("Or type any emoji") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.width(220.dp),
+                    )
+                }
+            }
+
+            if (kind != Kind.COUNT_UP) {
+                Label("Reminder & repeat")
+                Panel {
+                    SettingRow(Ic.Bell, "Reminder", Dates.reminderLabel(reminder)) { reminderDlg = true }
+                    SettingRow(Ic.Repeat, "Repeat", repeat.label, divider = false) { repeatDlg = true }
+                }
+                if (reminder >= 0 && (kind != Kind.EVENT || minutes < 0)) {
+                    Text(
+                        "All-day items remind relative to 9:00 AM.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    )
+                }
+            }
+
+            Label("Note")
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(300) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                minLines = 2,
+                maxLines = 4,
+            )
+
+            if (editing != null) {
+                Spacer(Modifier.height(20.dp))
+                TextButton(
+                    onClick = {
+                        s.confirm = Confirm("Delete this?", "\"${editing.title}\" will be removed.", "Delete") { s.deleteItem(editing.id) }
+                    },
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    if (dateDlg) DateDialog(date, { date = it }) { dateDlg = false }
+    if (timeDlg) TimeDialog(if (minutes >= 0) minutes else 9 * 60, { minutes = it }) { timeDlg = false }
+    if (reminderDlg) {
+        ChoiceDialog(
+            "Reminder",
+            listOf(
+                "Off" to -1, "At time of event" to 0, "10 minutes before" to 10, "1 hour before" to 60,
+                "1 day before" to 1440, "3 days before" to 4320, "7 days before" to 10080, "Custom…" to -2,
+            ),
+            reminder,
+            { if (it == -2) customDlg = true else reminder = it },
+            { reminderDlg = false },
+        )
+    }
+    if (customDlg) CustomReminderDialog({ reminder = it }) { customDlg = false }
+    if (repeatDlg) {
+        ChoiceDialog("Repeat", Repeat.entries.map { it.label to it }, repeat, { repeat = it }, { repeatDlg = false })
+    }
+}
+
+@Composable
+private fun Icon22(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp))
+}
+
+@Composable
+fun StickerEditor(s: AppState, req: StickerRequest) {
+    var date by remember { mutableStateOf(req.date) }
+    var emoji by remember { mutableStateOf("⭐") }
+    var dateDlg by remember { mutableStateOf(false) }
+    val draft = s.stickerDraft
+    LaunchedEffect(Unit) { s.stickerDraft = null }
+
+    Dialog(
+        onDismissRequest = {
+            s.stickerEditor = null
+            s.stickerDraft = null
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            Modifier.fillMaxWidth().padding(16.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("New sticker", style = MaterialTheme.typography.titleLarge)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { dateDlg = true }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon22(Ic.Calendar)
+                    Spacer(Modifier.width(12.dp))
+                    Text(Dates.fmtDate(date), style = MaterialTheme.typography.bodyLarge)
+                }
+                if (draft != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            draft.asImageBitmap(),
+                            null,
+                            Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        TextButton(onClick = { s.stickerDraft = null }) { Text("Use an emoji instead") }
+                    }
+                } else {
+                    EmojiGrid(emoji) { emoji = it }
+                    OutlinedTextField(
+                        value = emoji,
+                        onValueChange = { emoji = lastGrapheme(it) },
+                        label = { Text("Or type any emoji") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+                OutlinedButton(onClick = { s.launchPickImage() }, modifier = Modifier.fillMaxWidth()) {
+                    Icon22(Ic.Picture)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (draft == null) "Choose a picture from gallery" else "Choose a different picture")
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = {
+                        s.stickerEditor = null
+                        s.stickerDraft = null
+                    }) { Text("Cancel") }
+                    TextButton(onClick = {
+                        if (draft == null && emoji.isBlank()) s.toast("Pick an emoji or a picture") else s.saveSticker(date, emoji.ifBlank { "⭐" }, draft)
+                    }) { Text("Add") }
+                }
+            }
+        }
+    }
+    if (dateDlg) DateDialog(date, { date = it }) { dateDlg = false }
+}

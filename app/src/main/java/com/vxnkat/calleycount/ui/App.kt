@@ -178,7 +178,7 @@ private fun BoxScope.Dock(s: AppState) {
             Box(Modifier.padding(bottom = 12.dp)) { ActionCard(s) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            this@Row.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = !open,
                 enter = fadeIn(tween(200)) + slideInVertically(animationSpec = tween(220), initialOffsetY = { it / 2 }),
                 exit = fadeOut(tween(120)) + slideOutVertically(animationSpec = tween(160), targetOffsetY = { it / 2 }),

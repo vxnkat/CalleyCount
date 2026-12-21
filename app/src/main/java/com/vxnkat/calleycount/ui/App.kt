@@ -178,13 +178,12 @@ private fun BoxScope.Dock(s: AppState) {
             Box(Modifier.padding(bottom = 12.dp)) { ActionCard(s) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                AnimatedVisibility(
-                    visible = !open,
-                    enter = fadeIn(tween(200)) + slideInVertically(animationSpec = tween(220), initialOffsetY = { it / 2 }),
-                    exit = fadeOut(tween(120)) + slideOutVertically(animationSpec = tween(160), targetOffsetY = { it / 2 }),
-                ) { NavPill(s) }
-            }
+            AnimatedVisibility(
+                visible = !open,
+                enter = fadeIn(tween(200)) + slideInVertically(animationSpec = tween(220), initialOffsetY = { it / 2 }),
+                exit = fadeOut(tween(120)) + slideOutVertically(animationSpec = tween(160), targetOffsetY = { it / 2 }),
+                modifier = Modifier.weight(1f),
+            ) { NavPill(s) }
             Spacer(Modifier.width(12.dp))
             PlusButton(s)
         }

@@ -1,6 +1,8 @@
 package com.vxnkat.calleycount.data
 
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Period
@@ -80,16 +82,28 @@ object Dates {
         }
     }
 
-    private fun momentMinutes(i: Item): Int = if (i.minutes >= 0) i.minutes else 9 * 60
+    /** Minutes after midnight used for all-day items (set from Settings). */
+    var allDayMinutes: Int = 9 * 60
 
-    /** Epoch millis for the next reminder of [i], or null when there is none. */
+    private fun momentMinutes(i: Item): Int = if (i.minutes >= 0) i.minutes else allDayMinutes
+
+    /**
+     * Epoch millis for the next alert of [i], or null when there is none.
+     * The first alert is [Item.reminder] minutes before the event, then it repeats
+     * [Item.times] times in total, [Item.interval] minutes apart.
+     */
     fun triggerAt(i: Item, now: ZonedDateTime): Long? {
-        if (i.reminder < 0 || i.kind == Kind.COUNT_UP) return null
+        if (!i.notify || i.kind == Kind.COUNT_UP) return null
         val m = momentMinutes(i)
+        val times = i.times.coerceIn(1, 10)
+        val gap = i.interval.coerceIn(1, 180)
         val maxN = if (i.rep == Repeat.NONE) 0 else MAX_N
         for (n in 0..maxN) {
-            val at = occurrence(i, n).atTime(m / 60, m % 60).atZone(now.zone).minusMinutes(i.reminder.toLong())
-            if (at.isAfter(now)) return at.toInstant().toEpochMilli()
+            val base = occurrence(i, n).atTime(m / 60, m % 60).atZone(now.zone).minusMinutes(i.reminder.toLong())
+            for (k in 0 until times) {
+                val at = base.plusMinutes((k * gap).toLong())
+                if (at.isAfter(now)) return at.toInstant().toEpochMilli()
+            }
         }
         return null
     }
@@ -99,9 +113,10 @@ object Dates {
         val m = momentMinutes(i)
         val maxN = if (i.rep == Repeat.NONE) 0 else MAX_N
         var moment: ZonedDateTime? = null
+        val window = (i.times.coerceIn(1, 10) * i.interval.coerceIn(1, 180) + 5).toLong()
         for (n in 0..maxN) {
             val c = occurrence(i, n).atTime(m / 60, m % 60).atZone(now.zone)
-            if (c.isAfter(now.minusMinutes(5))) {
+            if (c.isAfter(now.minusMinutes(window))) {
                 moment = c
                 break
             }
@@ -124,6 +139,23 @@ object Dates {
             else -> "In ${diff / 1440} days · $at"
         }
     }
+
+    /** "Today 10:50 AM", "Tomorrow 9:00 AM", "3 Jan 8:30 PM". */
+    fun fmtMoment(ms: Long): String {
+        val z = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        val d = z.toLocalDate()
+        val t = z.toLocalTime().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        val today = LocalDate.now()
+        return when (d) {
+            today -> "Today $t"
+            today.plusDays(1) -> "Tomorrow $t"
+            else -> d.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) + " " + t
+        }
+    }
+
+    /** "3 times, every 5 min" or "Once". */
+    fun repeatSummary(i: Item): String =
+        if (i.times <= 1) "Once" else "${i.times} times, every ${i.interval} min"
 
     fun reminderLabel(min: Int): String = when {
         min < 0 -> "Off"

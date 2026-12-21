@@ -113,10 +113,11 @@ fun AboutScreen(s: AppState) {
             Panel {
                 Reveal(5) { Feature(PhosphorIcons.Regular.WifiSlash, "100% offline", "No internet permission, no account, no ads, no analytics.") }
                 Reveal(6) { Feature(Ic.Events, "Event tracker", "A timeline of your events with times, categories and notes.") }
-                Reveal(7) { Feature(Ic.Bell, "Event notifier", "Reminders at the time, minutes, hours or days before. They come back after a restart.") }
+                Reveal(7) { Feature(Ic.Bell, "Event notifier", "Choose when it rings, how many times and how often. The bell turns every reminder off at once. They come back after a restart.") }
                 Reveal(8) { Feature(Ic.TrendUp, "Days count up and down", "Days since a start date, or days until a date. Repeat weekly, monthly or yearly.") }
                 Reveal(9) { Feature(Ic.Calendar, "Built-in calendar", "Month and year views, with a days, months and years tracker for any date.") }
                 Reveal(10) { Feature(Ic.Sticker, "Stickers on dates", "Stick an emoji or a picture from your gallery on any day.") }
+                Reveal(11) { Feature(Ic.Note, "Notes & favourites", "Write notes inside the app and star the events, counters and notes you want close.") }
                 Reveal(11) { Feature(PhosphorIcons.Regular.Archive, "Export & import", "Back everything up to a file and bring it back, including pictures.") }
             }
 

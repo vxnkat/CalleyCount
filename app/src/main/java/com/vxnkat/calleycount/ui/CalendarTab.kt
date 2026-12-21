@@ -1,11 +1,20 @@
 package com.vxnkat.calleycount.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -29,13 +38,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vxnkat.calleycount.AppState
@@ -46,6 +62,7 @@ import com.vxnkat.calleycount.data.Dates
 import com.vxnkat.calleycount.data.Item
 import com.vxnkat.calleycount.data.Kind
 import com.vxnkat.calleycount.data.Sticker
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Period
 import java.time.Year
@@ -53,6 +70,8 @@ import java.time.YearMonth
 import java.time.format.TextStyle as JTextStyle
 import java.util.Locale
 import kotlin.math.abs
+
+private val SundayRed = Color(0xFFFF5C6A)
 
 private fun monthName(m: YearMonth, style: JTextStyle = JTextStyle.FULL): String =
     m.month.getDisplayName(style, Locale.getDefault())
@@ -62,7 +81,7 @@ fun CalendarTab(s: AppState) {
     val today = LocalDate.now()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         CalHeader(s, today)
-        if (s.calYearView) YearView(s, today) else MonthView(s, today)
+        if (s.calYearView) YearView(s, today) else MonthArea(s, today)
     }
 }
 
@@ -70,7 +89,7 @@ fun CalendarTab(s: AppState) {
 private fun CalHeader(s: AppState, today: LocalDate) {
     val ym = s.calMonth
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -80,21 +99,23 @@ private fun CalHeader(s: AppState, today: LocalDate) {
                 .clickable { s.calYearView = !s.calYearView },
         ) {
             Text(
-                if (s.calYearView) "${ym.year}" else "${monthName(ym)} ${ym.year}",
-                style = MaterialTheme.typography.headlineMedium,
+                if (s.calYearView) "${ym.year}" else "${monthName(ym, JTextStyle.SHORT)} ${ym.year}",
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
             )
             Text(
-                if (s.calYearView) "Tap for month view" else "Tap for year view",
+                if (s.calYearView) "Tap for month" else "Tap for year",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = { s.calMonth = if (s.calYearView) ym.minusYears(1) else ym.minusMonths(1) }) {
+        IconButton(onClick = { s.calMonth = if (s.calYearView) ym.minusYears(1) else ym.minusMonths(1) }, modifier = Modifier.size(38.dp)) {
             Icon(Ic.ChevronLeft, "Previous")
         }
-        IconButton(onClick = { s.calMonth = if (s.calYearView) ym.plusYears(1) else ym.plusMonths(1) }) {
+        IconButton(onClick = { s.calMonth = if (s.calYearView) ym.plusYears(1) else ym.plusMonths(1) }, modifier = Modifier.size(38.dp)) {
             Icon(Ic.ChevronRight, "Next")
         }
+        Spacer(Modifier.width(4.dp))
         Text(
             "Today",
             Modifier
@@ -105,15 +126,21 @@ private fun CalHeader(s: AppState, today: LocalDate) {
                     s.calMonth = YearMonth.from(today)
                     s.calYearView = false
                 }
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 7.dp),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
         )
+        Spacer(Modifier.width(8.dp))
+        BellButton(s)
     }
 }
 
+/**
+ * Full-screen month. Swipe up (or tap the handle) to shrink it and read the day details below.
+ * Pull down, or swipe down, to make it full screen again.
+ */
 @Composable
-private fun MonthView(s: AppState, today: LocalDate) {
+private fun MonthArea(s: AppState, today: LocalDate) {
     val ym = s.calMonth
     val byDay = remember(s.items, ym) {
         val m = HashMap<LocalDate, List<Item>>()
@@ -128,46 +155,95 @@ private fun MonthView(s: AppState, today: LocalDate) {
     val offset = ym.atDay(1).dayOfWeek.value % 7
     val len = ym.lengthOfMonth()
     val rows = (offset + len + 6) / 7
+    val expanded = s.calExpanded
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 130.dp),
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach {
-                Text(
-                    it,
-                    Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        for (r in 0 until rows) {
-            Row(Modifier.fillMaxWidth()) {
-                for (c in 0 until 7) {
-                    val n = r * 7 + c - offset + 1
-                    if (n in 1..len) {
-                        val date = ym.atDay(n)
-                        DayCell(
-                            s, date, today, date == s.calSelected,
-                            byDay[date] ?: emptyList(), stickersByDay[date.toEpochDay()] ?: emptyList(),
-                            Modifier.weight(1f),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fullH = ((maxHeight - 160.dp) / rows).coerceAtLeast(62.dp)
+        val cellH by animateDpAsState(if (expanded) fullH else 46.dp, mtween(320), label = "cell")
+        val scroll = rememberScrollState()
+        val conn = remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y > 24f && scroll.value == 0 && !s.calExpanded) s.calExpanded = true
+                    return Offset.Zero
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        DayPanel(s, s.calSelected, today, remember(s.items, s.calSelected) { s.items.filter { Dates.occursOn(it, s.calSelected) } },
-            stickersByDay[s.calSelected.toEpochDay()] ?: emptyList())
+        Column(
+            Modifier
+                .fillMaxSize()
+                .nestedScroll(conn)
+                .then(if (expanded) Modifier else Modifier.verticalScroll(scroll))
+                .pointerInput(expanded) {
+                    if (expanded) {
+                        var acc = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { acc = 0f },
+                            onDragEnd = { if (acc < -50f) s.calExpanded = false },
+                            onDragCancel = { acc = 0f },
+                        ) { _, dy -> acc += dy }
+                    }
+                }
+                .padding(horizontal = 12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth()) {
+                listOf("S", "M", "T", "W", "T", "F", "S").forEachIndexed { i, d ->
+                    Text(
+                        d,
+                        Modifier.weight(1f).padding(vertical = 4.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (i == 0) SundayRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            for (r in 0 until rows) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (c in 0 until 7) {
+                        val n = r * 7 + c - offset + 1
+                        if (n in 1..len) {
+                            val date = ym.atDay(n)
+                            DayCell(
+                                s, date, today, date == s.calSelected,
+                                byDay[date] ?: emptyList(), stickersByDay[date.toEpochDay()] ?: emptyList(),
+                                cellH, Modifier.weight(1f),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f).height(cellH))
+                        }
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        s.calExpanded = !s.calExpanded
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                )
+            }
+            AnimatedVisibility(
+                visible = !expanded,
+                enter = fadeIn(mtween(300)) + expandVertically(mtween(300)),
+                exit = fadeOut(mtween(150)) + shrinkVertically(mtween(300)),
+            ) {
+                DayPanel(
+                    s, s.calSelected, today,
+                    remember(s.items, s.calSelected) { s.items.filter { Dates.occursOn(it, s.calSelected) } },
+                    stickersByDay[s.calSelected.toEpochDay()] ?: emptyList(),
+                )
+            }
+            Spacer(Modifier.height(110.dp))
+        }
     }
 }
 
@@ -179,42 +255,76 @@ private fun DayCell(
     selected: Boolean,
     evs: List<Item>,
     sts: List<Sticker>,
+    cellH: Dp,
     modifier: Modifier,
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(10.dp)
+    val big = cellH > 72.dp
+    val isToday = date == today
+    val numColor = when {
+        isToday -> MaterialTheme.colorScheme.onPrimary
+        date.dayOfWeek == DayOfWeek.SUNDAY -> SundayRed
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Column(
         modifier
-            .aspectRatio(0.72f)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { s.calSelected = date }
-            .padding(top = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .height(cellH)
+            .padding(1.5.dp)
+            .clip(shape)
+            .background(if (selected) primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+            .border(
+                if (selected) 1.5.dp else 0.7.dp,
+                if (selected) primary else MaterialTheme.colorScheme.outlineVariant,
+                shape,
+            )
+            .clickable {
+                if (selected && s.calExpanded) s.calExpanded = false else s.calSelected = date
+            }
+            .padding(3.dp),
+        horizontalAlignment = if (big) Alignment.Start else Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(if (selected) primary else Color.Transparent)
-                .then(if (!selected && date == today) Modifier.border(1.5.dp, primary, CircleShape) else Modifier),
+                .size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (isToday) primary else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                "${date.dayOfMonth}",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            )
+            Text("${date.dayOfMonth}", style = MaterialTheme.typography.labelMedium, color = numColor)
         }
-        if (sts.isNotEmpty()) {
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StickerView(s, sts.first(), 18.dp)
-                if (sts.size > 1) {
-                    Text("+${sts.size - 1}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (big) {
+            val maxChips = ((cellH.value - 22f - (if (sts.isNotEmpty()) 20f else 0f) - 10f) / 15f).toInt().coerceIn(0, 3)
+            evs.take(maxChips).forEach { e ->
+                Text(
+                    e.title,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(e.tint())
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                )
+            }
+            if (evs.size > maxChips && maxChips > 0) {
+                Text("+${evs.size - maxChips}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (sts.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StickerView(s, sts.first(), 16.dp)
+                    if (sts.size > 1) Text("+${sts.size - 1}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-        if (evs.isNotEmpty()) {
-            Spacer(Modifier.height(3.dp))
+        } else if (sts.isNotEmpty()) {
+            Spacer(Modifier.height(1.dp))
+            StickerView(s, sts.first(), 14.dp)
+        } else if (evs.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 evs.take(3).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(it.tint())) }
             }
@@ -255,7 +365,7 @@ private fun DayPanel(s: AppState, day: LocalDate, today: LocalDate, evs: List<It
 
         // days / months / years tracker
         if (diff == 0L) {
-            Text("This is today.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+            Text("This is today.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         } else {
             val p = if (diff > 0) Period.between(today, day) else Period.between(day, today)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -329,6 +439,7 @@ private fun DayPanel(s: AppState, day: LocalDate, today: LocalDate, evs: List<It
                     }
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                StarButton(e.fav) { s.toggleFav(e) }
             }
         }
         TextButton(onClick = { s.editor = EditorRequest(null, Kind.EVENT, day) }) { Text("Add event on this date") }

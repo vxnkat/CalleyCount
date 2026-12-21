@@ -71,7 +71,10 @@ fun EventsTab(s: AppState) {
     ) {
         item {
             Column(Modifier.statusBarsPadding().padding(top = 14.dp)) {
-                Text("Events", style = MaterialTheme.typography.displaySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Events", style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
+                    BellButton(s)
+                }
                 Text(
                     if (upcoming == 1) "1 upcoming" else "$upcoming upcoming",
                     style = MaterialTheme.typography.bodyMedium,
@@ -99,7 +102,7 @@ fun EventsTab(s: AppState) {
                     diff > 0L -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.outline
                 }
-                TimelineRow(dot = dot, big = true, first = gi == 0, last = false) {
+                TimelineRow(dot = dot, big = true, first = gi == 0, last = false, modifier = Modifier.animateItem()) {
                     Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (diff == 0L) "Today" else if (diff == 1L) "Tomorrow" else Dates.fmtDate(day),
@@ -114,7 +117,7 @@ fun EventsTab(s: AppState) {
                 }
             }
             itemsIndexed(list, key = { _, e -> e.id }) { idx, e ->
-                TimelineRow(dot = Color.Transparent, big = false, first = false, last = gi == groups.lastIndex && idx == list.lastIndex) {
+                TimelineRow(dot = Color.Transparent, big = false, first = false, last = gi == groups.lastIndex && idx == list.lastIndex, modifier = Modifier.animateItem()) {
                     EventCard(s, e, diff)
                 }
             }
@@ -123,10 +126,10 @@ fun EventsTab(s: AppState) {
 }
 
 @Composable
-private fun TimelineRow(dot: Color, big: Boolean, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+private fun TimelineRow(dot: Color, big: Boolean, first: Boolean, last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val a = MaterialTheme.colorScheme.primary
     val b = MaterialTheme.colorScheme.secondary
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Box(
             Modifier
                 .width(26.dp)
@@ -180,7 +183,8 @@ private fun EventCard(s: AppState, e: Item, diff: Long) {
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(4.dp))
+        StarButton(e.fav) { s.toggleFav(e) }
         Pill(Dates.relative(diff), chip)
     }
 }

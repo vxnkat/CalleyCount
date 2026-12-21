@@ -63,7 +63,10 @@ fun CountersTab(s: AppState) {
     ) {
         item {
             Column(Modifier.statusBarsPadding().padding(top = 14.dp)) {
-                Text("Counters", style = MaterialTheme.typography.displaySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Counters", style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
+                    BellButton(s)
+                }
                 Text(
                     "Days since, and days until",
                     style = MaterialTheme.typography.bodyMedium,
@@ -81,12 +84,12 @@ fun CountersTab(s: AppState) {
         if (rows.isEmpty()) {
             item { EmptyState(Ic.Hourglass, "Nothing counting yet", "Tap + and choose Count up or Count down.") }
         }
-        items(rows, key = { it.first.id }) { (item, eff) -> CounterCard(s, item, eff, today) }
+        items(rows, key = { it.first.id }) { (item, eff) -> CounterCard(s, item, eff, today, Modifier.animateItem()) }
     }
 }
 
 @Composable
-private fun CounterCard(s: AppState, item: Item, eff: LocalDate, today: LocalDate) {
+private fun CounterCard(s: AppState, item: Item, eff: LocalDate, today: LocalDate, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(22.dp)
     val days = Dates.days(today, eff)
     val tint = item.tint()
@@ -108,7 +111,7 @@ private fun CounterCard(s: AppState, item: Item, eff: LocalDate, today: LocalDat
     val to = if (eff.isBefore(today)) today else eff
 
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
@@ -127,6 +130,7 @@ private fun CounterCard(s: AppState, item: Item, eff: LocalDate, today: LocalDat
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            StarButton(item.fav) { s.toggleFav(item) }
             Pill(if (up) "COUNT UP" else "COUNT DOWN", tint)
         }
         Spacer(Modifier.height(14.dp))

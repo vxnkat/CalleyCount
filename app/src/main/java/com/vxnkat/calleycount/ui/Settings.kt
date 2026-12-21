@@ -19,6 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.vxnkat.calleycount.data.Dates
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +49,8 @@ const val UPI_ID = "venkatraj.param@okhdfcbank"
 
 @Composable
 fun SettingsScreen(s: AppState) {
+    var timeDlg by remember { mutableStateOf(false) }
+    if (timeDlg) TimeDialog(s.allDayMinutes, { s.setAllDayMinutes(it) }) { timeDlg = false }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack = { s.pop() })
         Column(
@@ -119,8 +127,18 @@ fun SettingsScreen(s: AppState) {
 
             SectionLabel("Reminders")
             Panel {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(if (s.remindersOn) Ic.Bell else Ic.BellOff, null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text("All reminders", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = s.remindersOn, onCheckedChange = { s.setRemindersOn(it) })
+                }
+                SettingRow(Ic.Clock, "All-day items ring at", Dates.fmtTime(s.allDayMinutes)) { timeDlg = true }
                 SettingRow(
-                    Ic.Bell, "Notifications",
+                    Ic.Bell, "Phone notification settings",
                     if (s.notificationsAllowed()) "Allowed" else "Blocked",
                     divider = !s.exactAlarmsOk(),
                 ) { s.openNotificationSettings() }
@@ -131,6 +149,7 @@ fun SettingsScreen(s: AppState) {
 
             SectionLabel("Your data")
             Panel {
+                SettingRow(Ic.StarFilled, "Favourites") { s.push(Route.Favourites) }
                 SettingRow(PhosphorIcons.Regular.ShareFat, "Export backup", ".json") { s.startExport() }
                 SettingRow(PhosphorIcons.Regular.DownloadSimple, "Import backup", divider = false) { s.launchImport() }
             }

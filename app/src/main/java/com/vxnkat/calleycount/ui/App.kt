@@ -1,29 +1,31 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.vxnkat.calleycount.ui
 
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,14 +48,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -64,13 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.CircleHalf
+import com.adamglin.phosphoricons.regular.DotsThree
 import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.Gear
 import com.adamglin.phosphoricons.regular.Info
-import com.adamglin.phosphoricons.regular.CircleHalf
 import com.adamglin.phosphoricons.regular.ShareFat
 import com.vxnkat.calleycount.AppState
 import com.vxnkat.calleycount.EditorRequest
+import com.vxnkat.calleycount.NoteRequest
 import com.vxnkat.calleycount.Route
 import com.vxnkat.calleycount.StickerRequest
 import com.vxnkat.calleycount.data.Kind
@@ -85,10 +89,7 @@ fun CalleyApp(s: AppState) {
     SideEffect {
         act.enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
-            navigationBarStyle = SystemBarStyle.auto(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT,
-            ) { dark },
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
         )
     }
 
@@ -96,25 +97,23 @@ fun CalleyApp(s: AppState) {
         BackHandler(enabled = s.stack.isNotEmpty()) { s.pop() }
         BackHandler(enabled = s.plusOpen) { s.plusOpen = false }
 
-        val bg = MaterialTheme.colorScheme.background
-        val glow = if (dark) Color(0xFF1A1233) else Color(0xFFEDE6FF)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(glow, bg, bg), endY = 1400f)),
-        ) {
+        Box(Modifier.fillMaxSize()) {
+            AppBackground(dark)
             val top = s.stack.lastOrNull()
-            Crossfade(targetState = top, label = "route") { r ->
+            Crossfade(targetState = top, animationSpec = mtween(260), label = "route") { r ->
                 when (r) {
                     null -> Shell(s)
                     Route.Settings -> SettingsScreen(s)
                     Route.About -> AboutScreen(s)
                     Route.Coffee -> CoffeeScreen(s)
+                    Route.Favourites -> FavouritesScreen(s)
                 }
             }
             s.editor?.let { ItemEditor(s, it) }
+            s.noteEditor?.let { NoteEditor(s, it) }
             s.stickerEditor?.let { StickerEditor(s, it) }
             if (s.moreOpen) MoreSheet(s)
+            if (s.bellOpen) RemindersSheet(s)
             if (s.themeDialog) {
                 ChoiceDialog(
                     "Theme",
@@ -130,13 +129,58 @@ fun CalleyApp(s: AppState) {
     }
 }
 
+/** Deep navy background with a soft blue glow, like the new UI idea. */
+@Composable
+private fun AppBackground(dark: Boolean) {
+    val bg = MaterialTheme.colorScheme.background
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(bg)
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                val blue = if (dark) Color(0xFF2350FF) else Color(0xFF7FA2FF)
+                val violet = if (dark) Color(0xFF6B3DF2) else Color(0xFFB9A4FF)
+                val c1 = Offset(0f, h * 0.04f)
+                drawCircle(
+                    Brush.radialGradient(listOf(blue.copy(alpha = if (dark) 0.42f else 0.30f), Color.Transparent), center = c1, radius = w * 1.1f),
+                    radius = w * 1.1f,
+                    center = c1,
+                )
+                val c2 = Offset(w, h * 0.95f)
+                drawCircle(
+                    Brush.radialGradient(listOf(violet.copy(alpha = if (dark) 0.20f else 0.18f), Color.Transparent), center = c2, radius = w),
+                    radius = w,
+                    center = c2,
+                )
+                if (dark) {
+                    val line = Color(0xFF4F86FF).copy(alpha = 0.10f)
+                    drawLine(line, Offset(w * 0.68f, 0f), Offset(w * 0.68f, h * 0.5f), 1.dp.toPx())
+                    drawLine(line, Offset(0f, h * 0.2f), Offset(w, h * 0.2f), 1.dp.toPx())
+                }
+            },
+    )
+}
+
 @Composable
 private fun Shell(s: AppState) {
     Box(Modifier.fillMaxSize()) {
-        when (s.tab) {
-            0 -> EventsTab(s)
-            1 -> CalendarTab(s)
-            else -> CountersTab(s)
+        AnimatedContent(
+            targetState = s.tab,
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (fadeIn(mtween(260)) + slideInHorizontally(animationSpec = mtween(260), initialOffsetX = { dir * it / 10 })) togetherWith
+                    (fadeOut(mtween(180)) + slideOutHorizontally(animationSpec = mtween(260), targetOffsetX = { -dir * it / 10 }))
+            },
+            label = "tabs",
+        ) { tab ->
+            when (tab) {
+                0 -> EventsTab(s)
+                1 -> CalendarTab(s)
+                2 -> CountersTab(s)
+                else -> NotesTab(s)
+            }
         }
         Dock(s)
     }
@@ -144,48 +188,46 @@ private fun Shell(s: AppState) {
 
 private class Act(val icon: ImageVector, val label: String, val run: () -> Unit)
 
-/** The floating bottom bar: a pill of tabs plus a round + button that opens an action grid. */
+/**
+ * The floating bottom bar. The + button is pinned to the bottom-right corner in its own layer,
+ * so it never moves when the tab pill hides and the action grid opens.
+ */
 @Composable
-private fun BoxScope.Dock(s: AppState) {
+private fun Dock(s: AppState) {
     val open = s.plusOpen
-
-    AnimatedVisibility(
-        visible = open,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(140)),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = open,
+            enter = fadeIn(mtween(180)),
+            exit = fadeOut(mtween(140)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { s.plusOpen = false },
+            )
+        }
         Box(
             Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.40f))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { s.plusOpen = false },
-        )
-    }
-
-    Column(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        AnimatedVisibility(
-            visible = open,
-            enter = fadeIn(tween(200)) + scaleIn(tween(220), initialScale = 0.9f, transformOrigin = TransformOrigin(0f, 1f)),
-            exit = fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.9f, transformOrigin = TransformOrigin(0f, 1f)),
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Box(Modifier.padding(bottom = 12.dp)) { ActionCard(s) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
+                visible = open,
+                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 68.dp),
+                enter = fadeIn(mtween(200)) + scaleIn(mtween(220), initialScale = 0.9f, transformOrigin = TransformOrigin(0f, 1f)),
+                exit = fadeOut(mtween(140)) + scaleOut(mtween(160), targetScale = 0.9f, transformOrigin = TransformOrigin(0f, 1f)),
+            ) { ActionCard(s) }
+            androidx.compose.animation.AnimatedVisibility(
                 visible = !open,
-                enter = fadeIn(tween(200)) + slideInVertically(animationSpec = tween(220), initialOffsetY = { it / 2 }),
-                exit = fadeOut(tween(120)) + slideOutVertically(animationSpec = tween(160), targetOffsetY = { it / 2 }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.align(Alignment.BottomStart).padding(end = 68.dp),
+                enter = fadeIn(mtween(200)) + slideInVertically(animationSpec = mtween(220), initialOffsetY = { it / 2 }),
+                exit = fadeOut(mtween(120)) + slideOutVertically(animationSpec = mtween(160), targetOffsetY = { it / 2 }),
             ) { NavPill(s) }
-            Spacer(Modifier.width(12.dp))
-            PlusButton(s)
+            Box(Modifier.align(Alignment.BottomEnd)) { PlusButton(s) }
         }
     }
 }
@@ -196,9 +238,10 @@ private fun NavPill(s: AppState) {
         Ic.Events to "Events",
         Ic.Calendar to "Calendar",
         Ic.Hourglass to "Counters",
-        PhosphorIcons.Regular.Gear to "More",
+        Ic.Note to "Notes",
+        PhosphorIcons.Regular.DotsThree to "More",
     )
-    val active = if (s.moreOpen) 3 else s.tab
+    val active = if (s.moreOpen) 4 else s.tab
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
@@ -206,12 +249,12 @@ private fun NavPill(s: AppState) {
         shadowElevation = 8.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             tabs.forEachIndexed { idx, (icon, label) ->
                 val on = idx == active
                 val bg by animateColorAsState(
                     if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    tween(200),
+                    mtween(200),
                     label = "tab",
                 )
                 Box(
@@ -221,7 +264,7 @@ private fun NavPill(s: AppState) {
                         .clip(RoundedCornerShape(24.dp))
                         .background(bg)
                         .clickable {
-                            if (idx < 3) {
+                            if (idx < 4) {
                                 s.tab = idx
                                 s.moreOpen = false
                             } else {
@@ -245,10 +288,10 @@ private fun NavPill(s: AppState) {
 @Composable
 private fun PlusButton(s: AppState) {
     val open = s.plusOpen
-    val rot by animateFloatAsState(if (open) 45f else 0f, tween(220), label = "rot")
+    val rot by animateFloatAsState(if (open) 45f else 0f, mtween(220), label = "rot")
     val bg by animateColorAsState(
         if (open) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
-        tween(200),
+        mtween(200),
         label = "plus",
     )
     Box(
@@ -281,6 +324,7 @@ private fun ActionCard(s: AppState) {
         Act(Ic.TrendUp, "Count up", go { s.editor = EditorRequest(null, Kind.COUNT_UP, day) }),
         Act(Ic.TrendDown, "Count down", go { s.editor = EditorRequest(null, Kind.COUNT_DOWN, day) }),
         Act(Ic.Sticker, "Sticker", go { s.stickerEditor = StickerRequest(day) }),
+        Act(Ic.Note, "Note", go { s.noteEditor = NoteRequest(null) }),
         Act(Ic.Clock, "Today", go {
             s.tab = 1
             s.calSelected = LocalDate.now()
@@ -331,7 +375,6 @@ private fun ActionCard(s: AppState) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MoreSheet(s: AppState) {
     val sheet = rememberModalBottomSheetState()
@@ -343,6 +386,14 @@ private fun MoreSheet(s: AppState) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Text("More", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 14.dp))
             Panel {
+                SettingRow(Ic.StarFilled, "Favourites", "${s.items.count { it.fav } + s.notes.count { it.fav }}") {
+                    s.moreOpen = false
+                    s.push(Route.Favourites)
+                }
+                SettingRow(Ic.Bell, "Reminders", if (s.remindersOn) "On" else "Paused") {
+                    s.moreOpen = false
+                    s.bellOpen = true
+                }
                 SettingRow(PhosphorIcons.Regular.Gear, "Settings") {
                     s.moreOpen = false
                     s.push(Route.Settings)
@@ -350,10 +401,6 @@ private fun MoreSheet(s: AppState) {
                 SettingRow(PhosphorIcons.Regular.CircleHalf, "Theme", themeName(s.themeMode)) {
                     s.moreOpen = false
                     s.themeDialog = true
-                }
-                SettingRow(Ic.Bell, "Reminders & notifications") {
-                    s.moreOpen = false
-                    s.openNotificationSettings()
                 }
                 SettingRow(PhosphorIcons.Regular.ShareFat, "Export data") {
                     s.moreOpen = false

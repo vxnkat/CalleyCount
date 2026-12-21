@@ -15,7 +15,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vxnkat.calleycount.data.Item
+import com.vxnkat.calleycount.data.Dates
 import com.vxnkat.calleycount.data.Kind
+import com.vxnkat.calleycount.data.Note
 import com.vxnkat.calleycount.data.Prefs
 import com.vxnkat.calleycount.data.Reminders
 import com.vxnkat.calleycount.data.Sticker
@@ -27,11 +29,14 @@ sealed class Route {
     data object Settings : Route()
     data object About : Route()
     data object Coffee : Route()
+    data object Favourites : Route()
 }
 
 class EditorRequest(val item: Item?, val kind: Kind = Kind.EVENT, val date: LocalDate = LocalDate.now())
 
 class StickerRequest(val date: LocalDate)
+
+class NoteRequest(val note: Note?)
 
 class Confirm(val title: String, val text: String, val yes: String, val action: () -> Unit)
 
@@ -41,6 +46,18 @@ class AppState(val ctx: Context) {
 
     var items by mutableStateOf(store.items)
     var stickers by mutableStateOf(store.stickers)
+    var notes by mutableStateOf(store.notes)
+    var remindersOn by mutableStateOf(prefs.remindersOn)
+    var allDayMinutes by mutableIntStateOf(prefs.allDayMinutes)
+    var bellOpen by mutableStateOf(false)
+    var noteEditor by mutableStateOf<NoteRequest?>(null)
+
+    /** Calendar: true = full-screen month, false = compact month with the day details. */
+    var calExpanded by mutableStateOf(true)
+
+    init {
+        Dates.allDayMinutes = prefs.allDayMinutes
+    }
 
     /** 0 = Events, 1 = Calendar, 2 = Counters */
     var tab by mutableIntStateOf(0)
@@ -79,6 +96,7 @@ class AppState(val ctx: Context) {
     private fun refresh() {
         items = store.items
         stickers = store.stickers
+        notes = store.notes
     }
 
     fun setTheme(m: Int) {
@@ -97,7 +115,7 @@ class AppState(val ctx: Context) {
         refresh()
         Reminders.schedule(ctx, i)
         editor = null
-        if (i.reminder >= 0 && !notificationsAllowed()) launchNotifPermission()
+        if (i.notify && remindersOn && !notificationsAllowed()) launchNotifPermission()
     }
 
     fun deleteItem(id: Long) {
@@ -105,6 +123,49 @@ class AppState(val ctx: Context) {
         store.delete(id)
         refresh()
         editor = null
+    }
+
+    fun toggleFav(i: Item) {
+        store.upsert(i.copy(fav = !i.fav))
+        refresh()
+    }
+
+    fun setNotify(i: Item, on: Boolean) {
+        val u = i.copy(notify = on)
+        store.upsert(u)
+        refresh()
+        Reminders.schedule(ctx, u)
+        if (on && remindersOn && !notificationsAllowed()) launchNotifPermission()
+    }
+
+    fun setRemindersOn(on: Boolean) {
+        remindersOn = on
+        prefs.remindersOn = on
+        Reminders.scheduleAll(ctx, store.items)
+        if (on && !notificationsAllowed()) launchNotifPermission()
+    }
+
+    fun setAllDayMinutes(m: Int) {
+        allDayMinutes = m
+        prefs.allDayMinutes = m
+        Dates.allDayMinutes = m
+        Reminders.scheduleAll(ctx, store.items)
+    }
+
+    // ---- notes ----
+    fun saveNote(n: Note) {
+        store.upsertNote(n)
+        refresh()
+    }
+
+    fun deleteNote(id: Long) {
+        store.deleteNote(id)
+        refresh()
+    }
+
+    fun toggleNoteFav(n: Note) {
+        store.upsertNote(n.copy(fav = !n.fav))
+        refresh()
     }
 
     // ---- stickers ----

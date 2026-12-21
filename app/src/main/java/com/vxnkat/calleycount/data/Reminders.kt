@@ -48,8 +48,18 @@ object Reminders {
         }
     }
 
+    @Volatile
+    var enabled = true
+
+    private fun load(ctx: Context) {
+        val p = Prefs(ctx)
+        Dates.allDayMinutes = p.allDayMinutes
+        enabled = p.remindersOn
+    }
+
     fun schedule(ctx: Context, item: Item) {
-        val at = Dates.triggerAt(item, ZonedDateTime.now())
+        load(ctx)
+        val at = if (enabled) Dates.triggerAt(item, ZonedDateTime.now()) else null
         if (at == null) {
             cancel(ctx, item.id)
             return
@@ -77,7 +87,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val id = intent.getLongExtra("id", -1L)
         if (id < 0) return
         val store = Store(context)
+        val prefs = Prefs(context)
+        Dates.allDayMinutes = prefs.allDayMinutes
         val item = store.items.firstOrNull { it.id == id } ?: return
+        if (!prefs.remindersOn || !item.notify) return
         Reminders.ensureChannel(context)
         val open = PendingIntent.getActivity(
             context,

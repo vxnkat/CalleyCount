@@ -59,6 +59,10 @@ data class Item(
     val repeat: Repeat,
     val reminder: Int,
     val note: String,
+    val notify: Boolean = true,
+    val times: Int = 1,
+    val interval: Int = 5,
+    val fav: Boolean = false,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(epochDay)
 
@@ -75,3 +79,12 @@ data class Sticker(
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(epochDay)
 }
+
+/** A note kept inside the app. [updated] is epoch millis. */
+data class Note(
+    val id: Long,
+    val title: String,
+    val body: String,
+    val fav: Boolean,
+    val updated: Long,
+)

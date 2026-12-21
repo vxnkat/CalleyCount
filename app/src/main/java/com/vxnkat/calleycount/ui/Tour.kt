@@ -53,6 +53,7 @@ fun TourScreen(s: AppState) {
             TourPage(Ic.Events, "Your events", "Tap + and choose Event. Add a time, a category and a reminder. The Events tab shows them on a timeline."),
             TourPage(Ic.TrendUp, "Count up, count down", "Count the days since something started, or until a date you look forward to. Repeat it weekly, monthly or yearly."),
             TourPage(Ic.Calendar, "Calendar and stickers", "Open the Calendar tab to see any date as years, months and days from today. Stick an emoji or a picture on a day."),
+            TourPage(Ic.Note, "Notes and favourites", "Keep quick notes inside the app and star anything you want close. The bell at the top right controls every reminder."),
             TourPage(PhosphorIcons.Regular.WifiSlash, "Private by design", "No account, no ads, no internet permission. Use More > Export to keep a backup file."),
         )
     }

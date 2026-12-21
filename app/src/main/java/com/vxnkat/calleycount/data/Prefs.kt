@@ -13,4 +13,14 @@ class Prefs(ctx: Context) {
     var tourSeen: Boolean
         get() = sp.getBoolean("tourSeen", false)
         set(v) = sp.edit().putBoolean("tourSeen", v).apply()
+
+    /** Master switch for every reminder. */
+    var remindersOn: Boolean
+        get() = sp.getBoolean("remindersOn", true)
+        set(v) = sp.edit().putBoolean("remindersOn", v).apply()
+
+    /** Minutes after midnight when reminders for all-day items fire. */
+    var allDayMinutes: Int
+        get() = sp.getInt("allDayMinutes", 9 * 60).coerceIn(0, 1439)
+        set(v) = sp.edit().putInt("allDayMinutes", v).apply()
 }

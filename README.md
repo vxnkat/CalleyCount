@@ -7,7 +7,7 @@
 **Your events, countdowns and calendar with stickers, in a fast, native Android app.**  
 No account. No ads. No internet permission. One small APK.
 
-<p><img src="https://img.shields.io/badge/release-v1.0.0-6D3DF2?style=flat-square&labelColor=6B7280" alt="release v1.0.0"> <img src="https://img.shields.io/badge/platform-Android%208.0%2B-6D3DF2?style=flat-square&labelColor=6B7280" alt="platform Android 8.0+"> <img src="https://img.shields.io/badge/internet-not%20needed-6D3DF2?style=flat-square&labelColor=6B7280" alt="internet not needed"> <img src="https://img.shields.io/badge/license-GPL--3.0-6D3DF2?style=flat-square&labelColor=6B7280" alt="license GPL-3.0"> <img src="https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Compose-6D3DF2?style=flat-square&labelColor=6B7280" alt="built with Kotlin + Compose"></p>
+<p><img src="https://img.shields.io/badge/release-v1.0.1--Premium-2F63F2?style=flat-square&labelColor=6B7280" alt="release v1.0.1-Premium"> <img src="https://img.shields.io/badge/platform-Android%208.0%2B-2F63F2?style=flat-square&labelColor=6B7280" alt="platform Android 8.0+"> <img src="https://img.shields.io/badge/internet-not%20needed-2F63F2?style=flat-square&labelColor=6B7280" alt="internet not needed"> <img src="https://img.shields.io/badge/license-GPL--3.0-2F63F2?style=flat-square&labelColor=6B7280" alt="license GPL-3.0"> <img src="https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Compose-2F63F2?style=flat-square&labelColor=6B7280" alt="built with Kotlin + Compose"></p>
 
 </div>
 
@@ -17,9 +17,13 @@ No account. No ads. No internet permission. One small APK.
 
 Calley Count keeps track of the dates that matter. Add events with reminders, count the days since or until a date, and see everything on a built-in calendar where you can stick your own stickers on any day. It works completely offline.
 
-## What is new in v1.0.0
+## What is new in v1.0.1-Premium
 
-- **First release.** Events, reminders, count up, count down, a built-in calendar and stickers on dates.
+- **Notification control.** Choose for each event whether it notifies you, when, how many times and how often. One bell at the top right turns every reminder on or off.
+- **Full-screen calendar.** Big bordered date boxes with your events inside. Swipe up to read the day details, swipe down for the full month again.
+- **Notes and favourites.** A Notes tab, and a star on events, counters and notes that collects them in Favourites.
+- **New look.** A deep blue background with a soft glow, a new blue line logo and faster animations.
+- **Fixed.** The + button and its close button no longer jump to the left.
 
 ## Features
 
@@ -27,21 +31,24 @@ Calley Count keeps track of the dates that matter. Add events with reminders, co
 | --- | --- |
 | **Private by design** | Everything stays inside the app's own storage. Nothing is uploaded, and the app has **no internet permission**. |
 | **Event tracker** | A timeline of your events with a time or all day, a category, an emoji and a note. |
-| **Event notifier** | Get a reminder at the time, 10 minutes, 1 hour, 1 day, 3 days or 7 days before, or pick your own. Reminders come back after a restart. |
+| **Event notifier** | Pick when it rings (at the time or minutes, hours or days before), how many times and how often. Reminders come back after a restart. |
+| **Bell** | See every coming alert, switch single ones off, or pause all reminders at the top right. |
 | **Days count up** | See how many days have passed since a date. |
 | **Days count down** | See how many days are left until a date. Repeat it every week, month or year. |
 | **Built-in calendar** | Month and year views, with dots on days that have events. |
 | **Days, months and years** | Tap any date to see it as years, months and days from today. |
 | **Custom stickers** | Stick an emoji or a picture from your gallery on any date. |
-| **Floating bottom bar** | Four tabs and a round + button that opens a menu of quick actions. |
-| **Looks good** | System, Light and Dark themes, a violet and blue design, and an About page. |
+| **Notes** | Write notes inside the app. |
+| **Favourites** | Star events, counters and notes to find them in one place. |
+| **Floating bottom bar** | Five tabs and a round + button that opens a menu of quick actions. |
+| **Looks good** | System, Light and Dark themes, a deep blue design, and an About page. |
 | **Backup and restore** | Export everything to one file and import it later. |
 | **Check for updates** | A row in Settings and About that opens the Releases page. |
 | **App tour** | New users get a short guide with a Skip button. |
 
 ## Install
 
-1. Open the **Releases** page of this repository and download **CalleyCount-v1.0.0.apk**.
+1. Open the **Releases** page of this repository and download **CalleyCount-vX.Y.Z.apk**.
 2. Open the file on your phone. If Android asks, allow installs from your browser or file manager.
 3. Open **Calley Count** and add your first event.
 
@@ -66,43 +73,9 @@ Calley Count has no internet permission, no analytics and no accounts. Your data
 
 If Calley Count is useful to you, you can buy me a coffee from *Settings > Buy me a coffee* inside the app. It shows a QR you can scan with any UPI app.
 
-## Developer
-
-<div align="center">
-
-<a href="https://github.com/vxnkat">
-  <img src="https://github.com/vxnkat.png" width="110" alt="Vxnkat GitHub avatar">
-</a>
-
-### Vxnkat
-
-**Independent Developer · Android & Full-Stack Development**
-
-Building digital experiences with a focus on privacy, functionality and thoughtful design.
-
-[GitHub Profile](https://github.com/vxnkat) · [GitHub Projects](https://github.com/vxnkat?tab=repositories)
-
-*Designed, customised and maintained by Vxnkat.*
-
-</div>
-
-
 ## Credits & license
 
-- **Original project:** [CalleyCount](https://github.com/vxnkat/CalleyCount)
-- **Developer:** [Vxnkat](https://github.com/vxnkat)
-- **License:** **GNU GPL v3** (see `LICENSE`).
+Designed and developed by **VXNKAT** ([@vxnkat](https://github.com/vxnkat)).  
+Released under the **GNU GPL v3** (see `LICENSE`).
 
- (Apache 2.0), see `NOTICE.md`. Built with Jetpack Compose and Material 3, [Phosphor Icons](https://phosphoricons.com) (MIT), [ZXing](https://github.com/zxing/zxing) (Apache 2.0) and the Poppins font (SIL Open Font License).
-
- ---
-
-<div align="center">
-
-**CallyCount**
-
-*Less noise. More clarity. Complete privacy.*
-
-Made with care by **[Vxnkat](https://github.com/vxnkat)**.
-
-</div>
+Based on the feature set of [CountAway](https://github.com/santirodriguez/CountAway) (Apache 2.0), see `NOTICE.md`. Built with Jetpack Compose and Material 3, [Phosphor Icons](https://phosphoricons.com) (MIT), [ZXing](https://github.com/zxing/zxing) (Apache 2.0) and the Poppins font (SIL Open Font License).

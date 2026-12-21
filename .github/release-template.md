@@ -1,22 +1,25 @@
 ## Calley Count __TAG__
 
 🟢 **New**
-- Event tracker: a timeline of events with time, category, sticker and note
-- Event notifier: reminders at the time, 10 minutes, 1 hour, 1 day, 3 days, 7 days before, or a custom time. They return after a restart
-- Days count up and days count down, with repeat (weekly, monthly, yearly)
-- Built-in calendar with month and year views and a days / months / years tracker for any date
-- Custom stickers on calendar dates: an emoji or a picture from your gallery
-- Floating bottom bar with a round + button that opens a labelled action grid
-- Settings from Cove Up: Dark / Light / System theme, About, Source code, Check for updates, App tour, Buy me a coffee
-- Export and import a backup file (stickers included)
+- Notification control: choose per event if it notifies you, when it rings, how many times and how often
+- Bell icon at the top right: see every coming alert, switch single ones off, or pause all reminders
+- Event time with a clear "first alert" preview in the editor
+- Full-screen calendar with big bordered date boxes. Swipe up for the day details, swipe down for the full month
+- Notes tab to write notes inside the app
+- Favourites: star events, counters and notes, then find them in More > Favourites
 
 🔵 **Improved**
-- First release, nothing to compare with yet
+- New deep blue background with a soft glow, from the new UI idea
+- New logo: a blue line calendar with a clock
+- All animations run at 0.5x duration, so they feel quick
+- Backups now include notes, favourites and notification settings
 
 🟠 **Changed**
-- First release, nothing changed yet
+- The app colour is now blue instead of violet
+- Five tabs in the bottom bar: Events, Calendar, Counters, Notes, More
 
 🔴 **Fixed**
-- First release, nothing fixed yet
+- The + button and its close button no longer jump to the left when the menu opens
+- Compile error in the bottom bar code (AnimatedVisibility scope)
 
-**Install:** download `CalleyCount-__TAG__.apk`, open it, and allow installs from your browser or file manager if Android asks. Later versions install over this one and keep your data.
+**Install:** download `CalleyCount-__TAG__.apk` and open it. It installs over your current version and keeps your data.

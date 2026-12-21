@@ -21,6 +21,8 @@ class Store(private val ctx: Context) {
         private set
     var stickers: List<Sticker> = emptyList()
         private set
+    var notes: List<Note> = emptyList()
+        private set
 
     init {
         load()
@@ -32,7 +34,8 @@ class Store(private val ctx: Context) {
             val root = JSONObject(file.readText())
             items = readItems(root.optJSONArray("items"))
             stickers = readStickers(root.optJSONArray("stickers"))
-            lastId = (items.map { it.id } + stickers.map { it.id }).maxOrNull() ?: 0L
+            notes = readNotes(root.optJSONArray("notes"))
+            lastId = (items.map { it.id } + stickers.map { it.id } + notes.map { it.id }).maxOrNull() ?: 0L
         } catch (e: Exception) {
             // Keep the unreadable file instead of overwriting it with an empty one.
             file.renameTo(File(ctx.filesDir, "calleycount.bad.json"))
@@ -55,8 +58,13 @@ class Store(private val ctx: Context) {
                         emoji = o.optString("emoji", "📅"),
                         category = Category.of(o.optString("cat")),
                         repeat = Repeat.of(o.optString("repeat")),
-                        reminder = o.optInt("rem", -1),
+                        reminder = o.optInt("rem", 10).coerceAtLeast(0),
                         note = o.optString("note", ""),
+                        // v1.0.0 stored "rem = -1" for off; keep that meaning
+                        notify = if (o.has("notify")) o.optBoolean("notify", true) else o.optInt("rem", -1) >= 0,
+                        times = o.optInt("times", 1).coerceIn(1, 10),
+                        interval = o.optInt("interval", 5).coerceIn(1, 180),
+                        fav = o.optBoolean("fav", false),
                     ),
                 )
             } catch (e: Exception) {
@@ -91,6 +99,10 @@ class Store(private val ctx: Context) {
         put("repeat", i.repeat.key)
         put("rem", i.reminder)
         put("note", i.note)
+        put("notify", i.notify)
+        put("times", i.times)
+        put("interval", i.interval)
+        put("fav", i.fav)
     }
 
     private fun toJson(withImages: Boolean): JSONObject {
@@ -114,6 +126,11 @@ class Store(private val ctx: Context) {
             sa.put(o)
         }
         root.put("stickers", sa)
+        val na = JSONArray()
+        notes.forEach { n ->
+            na.put(JSONObject().put("id", n.id).put("title", n.title).put("body", n.body).put("fav", n.fav).put("updated", n.updated))
+        }
+        root.put("notes", na)
         return root
     }
 
@@ -124,6 +141,30 @@ class Store(private val ctx: Context) {
             file.writeText(tmp.readText())
             tmp.delete()
         }
+    }
+
+    private fun readNotes(a: JSONArray?): List<Note> {
+        val out = ArrayList<Note>()
+        if (a == null) return out
+        for (n in 0 until a.length()) {
+            val o = a.optJSONObject(n) ?: continue
+            try {
+                out.add(Note(o.getLong("id"), o.optString("title", ""), o.optString("body", ""), o.optBoolean("fav", false), o.optLong("updated", 0L)))
+            } catch (e: Exception) {
+                // skip a broken entry
+            }
+        }
+        return out
+    }
+
+    fun upsertNote(note: Note) {
+        notes = if (notes.any { it.id == note.id }) notes.map { if (it.id == note.id) note else it } else notes + note
+        save()
+    }
+
+    fun deleteNote(id: Long) {
+        notes = notes.filter { it.id != id }
+        save()
     }
 
     fun newId(): Long {
@@ -196,6 +237,7 @@ class Store(private val ctx: Context) {
             val root = JSONObject(text)
             val newItems = readItems(root.optJSONArray("items"))
             val newStickers = readStickers(root.optJSONArray("stickers"))
+            val newNotes = readNotes(root.optJSONArray("notes"))
             stickerDir.listFiles()?.forEach { it.delete() }
             bitmapCache.clear()
             val sa = root.optJSONArray("stickers")
@@ -209,6 +251,7 @@ class Store(private val ctx: Context) {
                 }
             }
             items = newItems
+            notes = newNotes
             stickers = newStickers.map { st ->
                 if (st.hasImage && !File(stickerDir, "${st.id}.png").exists()) st.copy(hasImage = false) else st
             }

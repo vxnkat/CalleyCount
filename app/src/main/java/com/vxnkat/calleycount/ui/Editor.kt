@@ -136,11 +136,17 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
     var title by remember { mutableStateOf(editing?.title ?: "") }
     var kind by remember { mutableStateOf(editing?.kind ?: req.kind) }
     var date by remember { mutableStateOf(editing?.date ?: req.date) }
-    var minutes by remember { mutableIntStateOf(editing?.minutes ?: -1) }
+    var minutes by remember { mutableIntStateOf(editing?.minutes ?: ((java.time.LocalTime.now().hour + 1) % 24) * 60) }
     var category by remember { mutableStateOf(editing?.category ?: Category.EVENT) }
     var emoji by remember { mutableStateOf(editing?.emoji ?: Category.EVENT.emoji) }
     var repeat by remember { mutableStateOf(editing?.repeat ?: Repeat.NONE) }
-    var reminder by remember { mutableIntStateOf(editing?.reminder ?: 0) }
+    var reminder by remember { mutableIntStateOf(editing?.reminder ?: 10) }
+    var notify by remember { mutableStateOf(editing?.notify ?: true) }
+    var times by remember { mutableIntStateOf(editing?.times ?: 1) }
+    var interval by remember { mutableIntStateOf(editing?.interval ?: 5) }
+    var fav by remember { mutableStateOf(editing?.fav ?: false) }
+    var timesDlg by remember { mutableStateOf(false) }
+    var intervalDlg by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var dateDlg by remember { mutableStateOf(false) }
     var timeDlg by remember { mutableStateOf(false) }
@@ -165,8 +171,12 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
             emoji = emoji.ifBlank { category.emoji },
             category = category,
             repeat = if (kind == Kind.COUNT_UP) Repeat.NONE else repeat,
-            reminder = if (kind == Kind.COUNT_UP) -1 else reminder,
+            reminder = reminder,
             note = note.trim(),
+            notify = kind != Kind.COUNT_UP && notify,
+            times = times,
+            interval = interval,
+            fav = fav,
         )
         s.saveItem(item)
     }
@@ -174,6 +184,7 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
     Column(
         Modifier
             .fillMaxSize()
+            .popIn()
             .background(MaterialTheme.colorScheme.background)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
     ) {
@@ -181,6 +192,7 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
             if (editing == null) "New ${kind.label.lowercase()}" else "Edit ${kind.label.lowercase()}",
             onBack = { s.editor = null },
         ) {
+            StarButton(fav) { fav = !fav }
             TextButton(onClick = { save() }) {
                 Text("Save", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             }
@@ -267,18 +279,60 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
             }
 
             if (kind != Kind.COUNT_UP) {
-                Label("Reminder & repeat")
+                Label("Repeat")
+                Panel { SettingRow(Ic.Repeat, "Repeat this ${kind.label.lowercase()}", repeat.label, divider = false) { repeatDlg = true } }
+
+                Label("Notification")
                 Panel {
-                    SettingRow(Ic.Bell, "Reminder", Dates.reminderLabel(reminder)) { reminderDlg = true }
-                    SettingRow(Ic.Repeat, "Repeat", repeat.label, divider = false) { repeatDlg = true }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon22(Ic.Bell)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Notify me", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (notify) "You will get an alert" else "No alert for this one",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = notify, onCheckedChange = { notify = it })
+                    }
+                    if (notify) {
+                        SettingRow(Ic.Clock, "When", Dates.reminderLabel(reminder)) { reminderDlg = true }
+                        SettingRow(Ic.Repeat, "How many times", if (times <= 1) "Once" else "$times times", divider = times > 1) { timesDlg = true }
+                        if (times > 1) SettingRow(Ic.Clock, "Repeat every", "$interval min", divider = false) { intervalDlg = true }
+                    }
                 }
-                if (reminder >= 0 && (kind != Kind.EVENT || minutes < 0)) {
+                if (notify) {
+                    val preview = remember(reminder, times, interval, date, minutes, kind, repeat, s.allDayMinutes) {
+                        val tmp = Item(
+                            id = 0, title = "", kind = kind, epochDay = date.toEpochDay(),
+                            minutes = if (kind == Kind.EVENT) minutes else -1, emoji = "", category = category,
+                            repeat = repeat, reminder = reminder, note = "", notify = true, times = times, interval = interval,
+                        )
+                        Dates.triggerAt(tmp, java.time.ZonedDateTime.now())?.let { Dates.fmtMoment(it) }
+                    }
                     Text(
-                        "All-day items remind relative to 9:00 AM.",
+                        when {
+                            !s.remindersOn -> "All reminders are paused. Turn them on with the bell icon."
+                            preview == null -> "That time has already passed. Pick a later date or time."
+                            else -> "First alert: $preview" + if (times > 1) " · $times times, every $interval min" else ""
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                     )
+                    if (kind != Kind.EVENT || minutes < 0) {
+                        Text(
+                            "All-day items ring at ${Dates.fmtTime(s.allDayMinutes)} (change it from the bell icon).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        )
+                    }
                 }
             }
 
@@ -308,17 +362,36 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
     if (timeDlg) TimeDialog(if (minutes >= 0) minutes else 9 * 60, { minutes = it }) { timeDlg = false }
     if (reminderDlg) {
         ChoiceDialog(
-            "Reminder",
+            "Notify me",
             listOf(
-                "Off" to -1, "At time of event" to 0, "10 minutes before" to 10, "1 hour before" to 60,
-                "1 day before" to 1440, "3 days before" to 4320, "7 days before" to 10080, "Custom…" to -2,
+                "At time of event" to 0, "5 minutes before" to 5, "10 minutes before" to 10, "15 minutes before" to 15,
+                "30 minutes before" to 30, "1 hour before" to 60, "2 hours before" to 120, "1 day before" to 1440,
+                "2 days before" to 2880, "1 week before" to 10080, "Custom…" to -2,
             ),
             reminder,
             { if (it == -2) customDlg = true else reminder = it },
             { reminderDlg = false },
         )
     }
-    if (customDlg) CustomReminderDialog({ reminder = it }) { customDlg = false }
+    if (timesDlg) {
+        ChoiceDialog(
+            "How many times",
+            listOf("Once" to 1, "2 times" to 2, "3 times" to 3, "5 times" to 5, "10 times" to 10),
+            times,
+            { times = it },
+            { timesDlg = false },
+        )
+    }
+    if (intervalDlg) {
+        ChoiceDialog(
+            "Repeat every",
+            listOf("1 minute" to 1, "2 minutes" to 2, "5 minutes" to 5, "10 minutes" to 10, "15 minutes" to 15, "30 minutes" to 30, "1 hour" to 60),
+            interval,
+            { interval = it },
+            { intervalDlg = false },
+        )
+    }
+    if (customDlg) CustomReminderDialog({ reminder = it.coerceAtLeast(0) }) { customDlg = false }
     if (repeatDlg) {
         ChoiceDialog("Repeat", Repeat.entries.map { it.label to it }, repeat, { repeat = it }, { repeatDlg = false })
     }

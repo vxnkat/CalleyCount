@@ -138,14 +138,14 @@ class AppState(val ctx: Context) {
         if (on && remindersOn && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun setRemindersOn(on: Boolean) {
+    fun updateRemindersOn(on: Boolean) {
         remindersOn = on
         prefs.remindersOn = on
         Reminders.scheduleAll(ctx, store.items)
         if (on && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun setAllDayMinutes(m: Int) {
+    fun updateAllDayMinutes(m: Int) {
         allDayMinutes = m
         prefs.allDayMinutes = m
         Dates.allDayMinutes = m

@@ -82,7 +82,7 @@ fun RemindersSheet(s: AppState) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = s.remindersOn, onCheckedChange = { s.setRemindersOn(it) })
+                    Switch(checked = s.remindersOn, onCheckedChange = { s.updateRemindersOn(it) })
                 }
                 HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SettingRow(Ic.Clock, "All-day items ring at", Dates.fmtTime(s.allDayMinutes), divider = false) { timeDlg = true }
@@ -128,5 +128,5 @@ fun RemindersSheet(s: AppState) {
             Spacer(Modifier.height(20.dp).navigationBarsPadding())
         }
     }
-    if (timeDlg) TimeDialog(s.allDayMinutes, { s.setAllDayMinutes(it) }) { timeDlg = false }
+    if (timeDlg) TimeDialog(s.allDayMinutes, { s.updateAllDayMinutes(it) }) { timeDlg = false }
 }

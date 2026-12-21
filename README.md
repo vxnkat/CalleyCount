@@ -100,7 +100,8 @@ Building digital experiences with a focus on privacy, functionality and thoughtf
 - **Developer:** [Vxnkat](https://github.com/vxnkat)
 - **License:** **GNU GPL v3** (see `LICENSE`).
 
-Based on the feature set of [CountAway](https://github.com/santirodriguez/CountAway) (Apache 2.0), see `NOTICE.md`. Built with Jetpack Compose and Material 3, [Phosphor Icons](https://phosphoricons.com) (MIT), [ZXing](https://github.com/zxing/zxing) (Apache 2.0) and the Poppins font (SIL Open Font License).
+
+ (Apache 2.0), see `NOTICE.md`. Built with Jetpack Compose and Material 3, [Phosphor Icons](https://phosphoricons.com) (MIT), [ZXing](https://github.com/zxing/zxing) (Apache 2.0) and the Poppins font (SIL Open Font License).
 
 ---
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val LogoBlue = Color(0xFF4F86FF)
@@ -44,7 +45,7 @@ fun IconTile(size: Dp, modifier: Modifier = Modifier) {
             .size(size)
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF0B1226), Color(0xFF03050A))))
-            .border(1.dp, LogoBlue.copy(alpha = 0.25f), shape),
+            .border(Dp(1f), LogoBlue.copy(alpha = 0.25f), shape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(size)) { drawGlyph(paths, this.size.minDimension, LogoBlue) }

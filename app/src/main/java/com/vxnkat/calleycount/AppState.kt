@@ -145,14 +145,14 @@ class AppState(val ctx: Context) {
         if (on && remindersOn && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun setRemindersOn(on: Boolean) {
+    fun applyRemindersOn(on: Boolean) {
         remindersOn = on
         prefs.remindersOn = on
         Reminders.scheduleAll(ctx, store.items)
         if (on && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun setAllDayMinutes(m: Int) {
+    fun applyAllDayMinutes(m: Int) {
         allDayMinutes = m
         prefs.allDayMinutes = m
         Dates.allDayMinutes = m
@@ -160,7 +160,7 @@ class AppState(val ctx: Context) {
     }
 
     // ---- sounds ----
-    fun setDefaultSound(key: String) {
+    fun applyDefaultSound(key: String) {
         defaultSound = key
         prefs.defaultSound = key
     }
@@ -194,7 +194,7 @@ class AppState(val ctx: Context) {
 
     fun deleteSound(id: Long) {
         store.deleteSound(id)
-        if (defaultSound == "custom:$id") setDefaultSound("builtin:chime")
+        if (defaultSound == "custom:$id") applyDefaultSound("builtin:chime")
         refresh()
     }
 

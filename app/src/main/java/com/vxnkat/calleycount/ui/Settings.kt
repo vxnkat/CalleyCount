@@ -51,9 +51,9 @@ const val UPI_ID = "venkatraj.param@okhdfcbank"
 @Composable
 fun SettingsScreen(s: AppState) {
     var timeDlg by remember { mutableStateOf(false) }
-    if (timeDlg) TimeDialog(s.allDayMinutes, { s.setAllDayMinutes(it) }) { timeDlg = false }
+    if (timeDlg) TimeDialog(s.allDayMinutes, { s.applyAllDayMinutes(it) }) { timeDlg = false }
     var soundDlg by remember { mutableStateOf(false) }
-    if (soundDlg) SoundPickerDialog(s, s.defaultSound, false, { s.setDefaultSound(it) }) { soundDlg = false }
+    if (soundDlg) SoundPickerDialog(s, s.defaultSound, false, { s.applyDefaultSound(it) }) { soundDlg = false }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack = { s.pop() })
         Column(
@@ -137,7 +137,7 @@ fun SettingsScreen(s: AppState) {
                     Icon(if (s.remindersOn) Ic.Bell else Ic.BellOff, null, Modifier.size(22.dp))
                     Spacer(Modifier.width(14.dp))
                     Text("All reminders", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = s.remindersOn, onCheckedChange = { s.setRemindersOn(it) })
+                    Switch(checked = s.remindersOn, onCheckedChange = { s.applyRemindersOn(it) })
                 }
                 SettingRow(Ic.Clock, "All-day items ring at", Dates.fmtTime(s.allDayMinutes)) { timeDlg = true }
                 SettingRow(Ic.Bell, "Notification sound", Sounds.label(s.defaultSound, s.sounds)) { soundDlg = true }

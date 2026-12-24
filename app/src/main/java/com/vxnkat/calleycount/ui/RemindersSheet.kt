@@ -128,5 +128,5 @@ fun RemindersSheet(s: AppState) {
             Spacer(Modifier.height(20.dp).navigationBarsPadding())
         }
     }
-    if (timeDlg) TimeDialog(s.allDayMinutes, { s.setAllDayMinutes(it) }) { timeDlg = false }
+    if (timeDlg) TimeDialog(s.allDayMinutes, { s.updateAllDayMinutes(it) }) { timeDlg = false }
 }

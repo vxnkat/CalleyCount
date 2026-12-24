@@ -51,9 +51,9 @@ const val UPI_ID = "venkatraj.param@okhdfcbank"
 @Composable
 fun SettingsScreen(s: AppState) {
     var timeDlg by remember { mutableStateOf(false) }
-    if (timeDlg) TimeDialog(s.allDayMinutes, { s.setAllDayMinutes(it) }) { timeDlg = false }
+    if (timeDlg) TimeDialog(s.allDayMinutes, { s.updateAllDayMinutes(it) }) { timeDlg = false }
     var soundDlg by remember { mutableStateOf(false) }
-    if (soundDlg) SoundPickerDialog(s, s.defaultSound, false, { s.setDefaultSound(it) }) { soundDlg = false }
+    if (soundDlg) SoundPickerDialog(s, s.defaultSound, false, { s.updateDefaultSound(it) }) { soundDlg = false }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack = { s.pop() })
         Column(

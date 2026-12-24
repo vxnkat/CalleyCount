@@ -152,7 +152,7 @@ class AppState(val ctx: Context) {
         if (on && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun setAllDayMinutes(m: Int) {
+    fun updateAllDayMinutes(m: Int) {
         allDayMinutes = m
         prefs.allDayMinutes = m
         Dates.allDayMinutes = m
@@ -160,7 +160,7 @@ class AppState(val ctx: Context) {
     }
 
     // ---- sounds ----
-    fun setDefaultSound(key: String) {
+    fun updateDefaultSound(key: String) {
         defaultSound = key
         prefs.defaultSound = key
     }
@@ -194,7 +194,7 @@ class AppState(val ctx: Context) {
 
     fun deleteSound(id: Long) {
         store.deleteSound(id)
-        if (defaultSound == "custom:$id") setDefaultSound("builtin:chime")
+        if (defaultSound == "custom:$id") updateDefaultSound("builtin:chime")
         refresh()
     }
 

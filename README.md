@@ -74,9 +74,42 @@ Calley Count has no internet permission, no analytics and no accounts. Your data
 
 If Calley Count is useful to you, you can buy me a coffee from *Settings > Buy me a coffee* inside the app. It shows a QR you can scan with any UPI app.
 
+## Developer
+
+<div align="center">
+
+<a href="https://github.com/vxnkat">
+  <img src="https://github.com/vxnkat.png" width="110" alt="Vxnkat GitHub avatar">
+</a>
+
+### Vxnkat
+
+**Independent Developer · Android & Full-Stack Development**
+
+Building digital experiences with a focus on privacy, functionality and thoughtful design.
+
+[GitHub Profile](https://github.com/vxnkat) · [GitHub Projects](https://github.com/vxnkat?tab=repositories)
+
+*Designed, customised and maintained by Vxnkat.*
+
+</div>
+
 ## Credits & license
 
-Designed and developed by **VXNKAT** ([@vxnkat](https://github.com/vxnkat)).  
-Released under the **GNU GPL v3** (see `LICENSE`).
+- **Original project:** [CalleyCount](https://github.com/vxnkat/CalleyCount)
+- **Developer:** [Vxnkat](https://github.com/vxnkat)
+- **License:** **GNU GPL v3** (see `LICENSE`).
 
 Based on the feature set of [CountAway](https://github.com/santirodriguez/CountAway) (Apache 2.0), see `NOTICE.md`. Built with Jetpack Compose and Material 3, [Phosphor Icons](https://phosphoricons.com) (MIT), [ZXing](https://github.com/zxing/zxing) (Apache 2.0) and the Poppins font (SIL Open Font License).
+
+---
+
+<div align="center">
+
+**Calley Count**
+
+*Less noise. More clarity. Complete privacy.*
+
+Made with care by **[Vxnkat](https://github.com/vxnkat)**.
+
+</div>

@@ -63,6 +63,8 @@ data class Item(
     val times: Int = 1,
     val interval: Int = 5,
     val fav: Boolean = false,
+    val allDay: Boolean = false,
+    val sound: String = "",
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(epochDay)
 
@@ -76,6 +78,7 @@ data class Sticker(
     val epochDay: Long,
     val emoji: String,
     val hasImage: Boolean,
+    val isGif: Boolean = false,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(epochDay)
 }
@@ -88,3 +91,6 @@ data class Note(
     val fav: Boolean,
     val updated: Long,
 )
+
+/** A sound the user added (mp3, wav, ogg, m4a ...). The file lives in the app's private storage. */
+data class CustomSound(val id: Long, val name: String, val ext: String)

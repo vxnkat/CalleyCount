@@ -15,14 +15,18 @@ import com.vxnkat.calleycount.R
 import java.time.ZonedDateTime
 
 object Reminders {
-    const val CHANNEL = "events"
+    // v2: a silent channel. The sound is played by SoundPlayer so each event can have its own.
+    const val CHANNEL = "events_v2"
 
     fun ensureChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.deleteNotificationChannel("events")
             if (nm.getNotificationChannel(CHANNEL) == null) {
                 val ch = NotificationChannel(CHANNEL, "Event reminders", NotificationManager.IMPORTANCE_HIGH)
                 ch.description = "Reminders for your events and counters"
+                ch.setSound(null, null)
+                ch.enableVibration(true)
                 nm.createNotificationChannel(ch)
             }
         }
@@ -114,6 +118,11 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         // set the next alarm (repeating items)
         Reminders.scheduleAll(context, store.items)
+        if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            val key = if (item.sound.isBlank()) prefs.defaultSound else item.sound
+            val pending = goAsync()
+            SoundPlayer.play(context, key, store.sounds) { pending.finish() }
+        }
     }
 }
 

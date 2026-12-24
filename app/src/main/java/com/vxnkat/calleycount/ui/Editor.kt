@@ -60,6 +60,7 @@ import com.vxnkat.calleycount.data.Dates
 import com.vxnkat.calleycount.data.Item
 import com.vxnkat.calleycount.data.Kind
 import com.vxnkat.calleycount.data.Repeat
+import com.vxnkat.calleycount.data.Sounds
 
 private val CountUpPresets = listOf(
     "Smoke-free" to "🚭", "New habit" to "🌱", "Training" to "🏃", "Reading" to "📚",
@@ -145,6 +146,11 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
     var times by remember { mutableIntStateOf(editing?.times ?: 1) }
     var interval by remember { mutableIntStateOf(editing?.interval ?: 5) }
     var fav by remember { mutableStateOf(editing?.fav ?: false) }
+    var allDay by remember { mutableStateOf(editing?.allDay ?: false) }
+    var sound by remember { mutableStateOf(editing?.sound ?: "") }
+    var soundDlg by remember { mutableStateOf(false) }
+    var timesCustom by remember { mutableStateOf(false) }
+    var intervalCustom by remember { mutableStateOf(false) }
     var timesDlg by remember { mutableStateOf(false) }
     var intervalDlg by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
@@ -177,6 +183,8 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
             times = times,
             interval = interval,
             fav = fav,
+            allDay = kind == Kind.EVENT && allDay,
+            sound = sound,
         )
         s.saveItem(item)
     }
@@ -245,10 +253,20 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
                         Icon22(Ic.Clock)
                         Spacer(Modifier.width(14.dp))
                         Text("All day", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Switch(checked = minutes < 0, onCheckedChange = { minutes = if (it) -1 else 9 * 60 })
+                        Switch(checked = allDay, onCheckedChange = {
+                            allDay = it
+                            if (!it && minutes < 0) minutes = 9 * 60
+                        })
                     }
-                    if (minutes >= 0) {
-                        SettingRow(Ic.Clock, "Time", Dates.fmtTime(minutes), divider = false) { timeDlg = true }
+                    // an all-day event can still have a time to ring at
+                    SettingRow(
+                        Ic.Clock,
+                        if (allDay) "Alert time" else "Time",
+                        if (minutes >= 0) Dates.fmtTime(minutes) else "Default · ${Dates.fmtTime(s.allDayMinutes)}",
+                        divider = allDay && minutes >= 0,
+                    ) { timeDlg = true }
+                    if (allDay && minutes >= 0) {
+                        TextButton(onClick = { minutes = -1 }, modifier = Modifier.padding(start = 8.dp)) { Text("Use the default all-day time") }
                     }
                 }
             }
@@ -302,8 +320,9 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
                     }
                     if (notify) {
                         SettingRow(Ic.Clock, "When", Dates.reminderLabel(reminder)) { reminderDlg = true }
-                        SettingRow(Ic.Repeat, "How many times", if (times <= 1) "Once" else "$times times", divider = times > 1) { timesDlg = true }
-                        if (times > 1) SettingRow(Ic.Clock, "Repeat every", "$interval min", divider = false) { intervalDlg = true }
+                        SettingRow(Ic.Repeat, "How many times", if (times <= 1) "Once" else "$times times", divider = true) { timesDlg = true }
+                        if (times > 1) SettingRow(Ic.Clock, "Repeat every", "$interval min") { intervalDlg = true }
+                        SettingRow(Ic.Bell, "Sound", Sounds.label(sound, s.sounds), divider = false) { soundDlg = true }
                     }
                 }
                 if (notify) {
@@ -376,21 +395,24 @@ fun ItemEditor(s: AppState, req: EditorRequest) {
     if (timesDlg) {
         ChoiceDialog(
             "How many times",
-            listOf("Once" to 1, "2 times" to 2, "3 times" to 3, "5 times" to 5, "10 times" to 10),
+            listOf("Once" to 1, "2 times" to 2, "3 times" to 3, "5 times" to 5, "10 times" to 10, "Custom…" to -2),
             times,
-            { times = it },
+            { if (it == -2) timesCustom = true else times = it },
             { timesDlg = false },
         )
     }
     if (intervalDlg) {
         ChoiceDialog(
             "Repeat every",
-            listOf("1 minute" to 1, "2 minutes" to 2, "5 minutes" to 5, "10 minutes" to 10, "15 minutes" to 15, "30 minutes" to 30, "1 hour" to 60),
+            listOf("1 minute" to 1, "2 minutes" to 2, "5 minutes" to 5, "10 minutes" to 10, "15 minutes" to 15, "30 minutes" to 30, "1 hour" to 60, "Custom…" to -2),
             interval,
-            { interval = it },
+            { if (it == -2) intervalCustom = true else interval = it },
             { intervalDlg = false },
         )
     }
+    if (timesCustom) NumberDialog("How many times", "Times (1 to 50)", times, 1, 50, { times = it }) { timesCustom = false }
+    if (intervalCustom) NumberDialog("Repeat every", "Minutes (1 to 720)", interval, 1, 720, { interval = it }) { intervalCustom = false }
+    if (soundDlg) SoundPickerDialog(s, sound, true, { sound = it }) { soundDlg = false }
     if (customDlg) CustomReminderDialog({ reminder = it.coerceAtLeast(0) }) { customDlg = false }
     if (repeatDlg) {
         ChoiceDialog("Repeat", Repeat.entries.map { it.label to it }, repeat, { repeat = it }, { repeatDlg = false })
@@ -466,7 +488,7 @@ fun StickerEditor(s: AppState, req: StickerRequest) {
                 OutlinedButton(onClick = { s.launchPickImage() }, modifier = Modifier.fillMaxWidth()) {
                     Icon22(Ic.Picture)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (draft == null) "Choose a picture from gallery" else "Choose a different picture")
+                    Text(if (draft == null) "Choose a picture or GIF" else "Choose a different picture")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = {
@@ -481,4 +503,29 @@ fun StickerEditor(s: AppState, req: StickerRequest) {
         }
     }
     if (dateDlg) DateDialog(date, { date = it }) { dateDlg = false }
+}
+
+@Composable
+private fun NumberDialog(title: String, label: String, initial: Int, min: Int, max: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { v -> text = v.filter { it.isDigit() }.take(4) },
+                singleLine = true,
+                label = { Text(label) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onPick((text.toIntOrNull() ?: min).coerceIn(min, max))
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

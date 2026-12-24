@@ -38,7 +38,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.lerp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,8 +146,8 @@ private fun CalHeader(s: AppState, today: LocalDate) {
 }
 
 /**
- * Full-screen month. Swipe up (or tap the handle) to shrink it and read the day details below.
- * Pull down, or swipe down, to make it full screen again.
+ * Full-screen month that follows your finger. Drag up and the grid shrinks with the finger, then the
+ * day details scroll. Drag down at the top and the grid grows back. Let go and it settles smoothly.
  */
 @Composable
 private fun MonthArea(s: AppState, today: LocalDate) {
@@ -155,35 +165,67 @@ private fun MonthArea(s: AppState, today: LocalDate) {
     val offset = ym.atDay(1).dayOfWeek.value % 7
     val len = ym.lengthOfMonth()
     val rows = (offset + len + 6) / 7
-    val expanded = s.calExpanded
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullH = ((maxHeight - 160.dp) / rows).coerceAtLeast(62.dp)
-        val cellH by animateDpAsState(if (expanded) fullH else 46.dp, mtween(320), label = "cell")
+        val compactH = 46.dp
+        val density = LocalDensity.current
+        val rangePx = with(density) { ((fullH - compactH) * rows).toPx() }.coerceAtLeast(1f)
+        // 1 = full-screen month, 0 = compact month. It changes with the finger while dragging.
+        var progress by remember { mutableFloatStateOf(if (s.calExpanded) 1f else 0f) }
+        val scope = rememberCoroutineScope()
+        val job = remember { arrayOfNulls<Job>(1) }
         val scroll = rememberScrollState()
-        val conn = remember {
+
+        fun settle(target: Float) {
+            job[0]?.cancel()
+            job[0] = scope.launch {
+                animate(progress, target, animationSpec = mtween(300)) { v, _ -> progress = v }
+                progress = target
+                s.calExpanded = target >= 0.5f
+            }
+        }
+        // taps on the handle or on a selected date change calExpanded: follow it
+        LaunchedEffect(s.calExpanded) {
+            if ((progress >= 0.5f) != s.calExpanded && job[0]?.isActive != true) settle(if (s.calExpanded) 1f else 0f)
+        }
+        val conn = remember(rangePx) {
             object : NestedScrollConnection {
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y > 24f && scroll.value == 0 && !s.calExpanded) s.calExpanded = true
-                    return Offset.Zero
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val dy = available.y
+                    if (dy == 0f) return Offset.Zero
+                    val collapsing = dy < 0f && progress > 0f
+                    val expanding = dy > 0f && progress < 1f && scroll.value == 0
+                    if (!collapsing && !expanding) return Offset.Zero
+                    job[0]?.cancel()
+                    val np = (progress + dy / rangePx).coerceIn(0f, 1f)
+                    val used = (np - progress) * rangePx
+                    progress = np
+                    return Offset(0f, used)
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (progress > 0f && progress < 1f) {
+                        val target = when {
+                            available.y < -400f -> 0f
+                            available.y > 400f -> 1f
+                            progress > 0.5f -> 1f
+                            else -> 0f
+                        }
+                        settle(target)
+                        return available
+                    }
+                    return Velocity.Zero
                 }
             }
         }
+        val cellH = lerp(compactH, fullH, progress)
+
         Column(
             Modifier
                 .fillMaxSize()
                 .nestedScroll(conn)
-                .then(if (expanded) Modifier else Modifier.verticalScroll(scroll))
-                .pointerInput(expanded) {
-                    if (expanded) {
-                        var acc = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { acc = 0f },
-                            onDragEnd = { if (acc < -50f) s.calExpanded = false },
-                            onDragCancel = { acc = 0f },
-                        ) { _, dy -> acc += dy }
-                    }
-                }
+                .verticalScroll(scroll)
                 .padding(horizontal = 12.dp),
         ) {
             Row(Modifier.fillMaxWidth()) {
@@ -219,7 +261,7 @@ private fun MonthArea(s: AppState, today: LocalDate) {
                     .fillMaxWidth()
                     .height(24.dp)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        s.calExpanded = !s.calExpanded
+                        s.calExpanded = progress < 0.5f
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -231,17 +273,11 @@ private fun MonthArea(s: AppState, today: LocalDate) {
                         .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                 )
             }
-            AnimatedVisibility(
-                visible = !expanded,
-                enter = fadeIn(mtween(300)) + expandVertically(mtween(300)),
-                exit = fadeOut(mtween(150)) + shrinkVertically(mtween(300)),
-            ) {
-                DayPanel(
-                    s, s.calSelected, today,
-                    remember(s.items, s.calSelected) { s.items.filter { Dates.occursOn(it, s.calSelected) } },
-                    stickersByDay[s.calSelected.toEpochDay()] ?: emptyList(),
-                )
-            }
+            DayPanel(
+                s, s.calSelected, today,
+                remember(s.items, s.calSelected) { s.items.filter { Dates.occursOn(it, s.calSelected) } },
+                stickersByDay[s.calSelected.toEpochDay()] ?: emptyList(),
+            )
             Spacer(Modifier.height(110.dp))
         }
     }
@@ -389,19 +425,17 @@ private fun DayPanel(s: AppState, day: LocalDate, today: LocalDate, evs: List<It
             sts.forEach { st ->
                 Box(
                     Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable {
-                            s.confirm = Confirm("Remove sticker?", "It will be taken off ${Dates.fmtShort(day)}.", "Remove") { s.deleteSticker(st.id) }
-                        },
+                        .clickable { s.stickerView = st },
                     contentAlignment = Alignment.Center,
-                ) { StickerView(s, st, 30.dp) }
+                ) { StickerView(s, st, if (st.hasImage) 76.dp else 56.dp) }
             }
             Row(
                 Modifier
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(76.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
                     .clickable { s.stickerEditor = StickerRequest(day) }
                     .padding(horizontal = 14.dp),
@@ -434,6 +468,7 @@ private fun DayPanel(s: AppState, day: LocalDate, today: LocalDate, evs: List<It
                     Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val sub = when {
                         e.kind != Kind.EVENT -> e.kind.label
+                        e.allDay -> if (e.minutes >= 0) "All day · ${Dates.fmtTime(e.minutes)}" else "All day"
                         e.minutes >= 0 -> Dates.fmtTime(e.minutes)
                         else -> "All day"
                     }

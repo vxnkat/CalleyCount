@@ -23,4 +23,9 @@ class Prefs(ctx: Context) {
     var allDayMinutes: Int
         get() = sp.getInt("allDayMinutes", 9 * 60).coerceIn(0, 1439)
         set(v) = sp.edit().putInt("allDayMinutes", v).apply()
+
+    /** "builtin:chime", "builtin:bell", "builtin:pulse", "builtin:soft", "sys", "silent" or "custom:<id>". */
+    var defaultSound: String
+        get() = sp.getString("defaultSound", "builtin:chime") ?: "builtin:chime"
+        set(v) = sp.edit().putString("defaultSound", v).apply()
 }

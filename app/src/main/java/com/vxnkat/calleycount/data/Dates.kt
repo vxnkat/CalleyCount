@@ -95,8 +95,8 @@ object Dates {
     fun triggerAt(i: Item, now: ZonedDateTime): Long? {
         if (!i.notify || i.kind == Kind.COUNT_UP) return null
         val m = momentMinutes(i)
-        val times = i.times.coerceIn(1, 10)
-        val gap = i.interval.coerceIn(1, 180)
+        val times = i.times.coerceIn(1, 50)
+        val gap = i.interval.coerceIn(1, 720)
         val maxN = if (i.rep == Repeat.NONE) 0 else MAX_N
         for (n in 0..maxN) {
             val base = occurrence(i, n).atTime(m / 60, m % 60).atZone(now.zone).minusMinutes(i.reminder.toLong())
@@ -113,7 +113,7 @@ object Dates {
         val m = momentMinutes(i)
         val maxN = if (i.rep == Repeat.NONE) 0 else MAX_N
         var moment: ZonedDateTime? = null
-        val window = (i.times.coerceIn(1, 10) * i.interval.coerceIn(1, 180) + 5).toLong()
+        val window = (i.times.coerceIn(1, 50) * i.interval.coerceIn(1, 720) + 5).toLong()
         for (n in 0..maxN) {
             val c = occurrence(i, n).atTime(m / 60, m % 60).atZone(now.zone)
             if (c.isAfter(now.minusMinutes(window))) {

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vxnkat.calleycount.data.Item
 import com.vxnkat.calleycount.data.Dates
+import com.vxnkat.calleycount.data.SoundPlayer
 import com.vxnkat.calleycount.data.Kind
 import com.vxnkat.calleycount.data.Note
 import com.vxnkat.calleycount.data.Prefs
@@ -47,6 +48,11 @@ class AppState(val ctx: Context) {
     var items by mutableStateOf(store.items)
     var stickers by mutableStateOf(store.stickers)
     var notes by mutableStateOf(store.notes)
+    var sounds by mutableStateOf(store.sounds)
+    var defaultSound by mutableStateOf(prefs.defaultSound)
+    var stickerView by mutableStateOf<Sticker?>(null)
+    var stickerDraftUri by mutableStateOf<Uri?>(null)
+    var launchPickSound: () -> Unit = {}
     var remindersOn by mutableStateOf(prefs.remindersOn)
     var allDayMinutes by mutableIntStateOf(prefs.allDayMinutes)
     var bellOpen by mutableStateOf(false)
@@ -97,6 +103,7 @@ class AppState(val ctx: Context) {
         items = store.items
         stickers = store.stickers
         notes = store.notes
+        sounds = store.sounds
     }
 
     fun setTheme(m: Int) {
@@ -138,18 +145,57 @@ class AppState(val ctx: Context) {
         if (on && remindersOn && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun updateRemindersOn(on: Boolean) {
+    fun setRemindersOn(on: Boolean) {
         remindersOn = on
         prefs.remindersOn = on
         Reminders.scheduleAll(ctx, store.items)
         if (on && !notificationsAllowed()) launchNotifPermission()
     }
 
-    fun updateAllDayMinutes(m: Int) {
+    fun setAllDayMinutes(m: Int) {
         allDayMinutes = m
         prefs.allDayMinutes = m
         Dates.allDayMinutes = m
         Reminders.scheduleAll(ctx, store.items)
+    }
+
+    // ---- sounds ----
+    fun setDefaultSound(key: String) {
+        defaultSound = key
+        prefs.defaultSound = key
+    }
+
+    fun previewSound(key: String) {
+        SoundPlayer.play(ctx, key.ifBlank { defaultSound }, store.sounds, 4000L)
+    }
+
+    fun onSoundPicked(uri: Uri?) {
+        if (uri == null) return
+        try {
+            var name = "My sound"
+            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0) ?: name
+            }
+            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes == null || bytes.size > 12 * 1024 * 1024) {
+                toast("A sound must be under 12 MB")
+                return
+            }
+            val dot = name.lastIndexOf('.')
+            val ext = if (dot > 0) name.substring(dot + 1).lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "audio" } else "audio"
+            val title = if (dot > 0) name.substring(0, dot) else name
+            store.addSound(title.take(40), ext, bytes)
+            refresh()
+            toast("Sound added")
+        } catch (e: Exception) {
+            toast("Could not add that sound")
+        }
+    }
+
+    fun deleteSound(id: Long) {
+        store.deleteSound(id)
+        if (defaultSound == "custom:$id") setDefaultSound("builtin:chime")
+        refresh()
     }
 
     // ---- notes ----
@@ -170,10 +216,11 @@ class AppState(val ctx: Context) {
 
     // ---- stickers ----
     fun saveSticker(day: LocalDate, emoji: String, image: Bitmap?) {
-        store.addSticker(day.toEpochDay(), emoji, image)
+        store.addSticker(day.toEpochDay(), emoji, if (image != null) stickerDraftUri else null)
         refresh()
         stickerEditor = null
         stickerDraft = null
+        stickerDraftUri = null
         calSelected = day
         calMonth = YearMonth.from(day)
     }
@@ -186,7 +233,12 @@ class AppState(val ctx: Context) {
     fun onImagePicked(uri: Uri?) {
         if (uri == null) return
         val bmp = store.decodeSticker(uri)
-        if (bmp == null) toast("Could not read that picture") else stickerDraft = bmp
+        if (bmp == null) {
+            toast("Could not read that picture")
+        } else {
+            stickerDraft = bmp
+            stickerDraftUri = uri
+        }
     }
 
     // ---- backup ----

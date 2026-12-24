@@ -14,6 +14,7 @@ import java.io.File
 class Store(private val ctx: Context) {
     private val file = File(ctx.filesDir, "calleycount.json")
     private val stickerDir = File(ctx.filesDir, "stickers").also { it.mkdirs() }
+    private val soundDir = File(ctx.filesDir, "sounds").also { it.mkdirs() }
     private val bitmapCache = HashMap<Long, Bitmap?>()
     private var lastId = 0L
 
@@ -22,6 +23,8 @@ class Store(private val ctx: Context) {
     var stickers: List<Sticker> = emptyList()
         private set
     var notes: List<Note> = emptyList()
+        private set
+    var sounds: List<CustomSound> = emptyList()
         private set
 
     init {
@@ -35,6 +38,7 @@ class Store(private val ctx: Context) {
             items = readItems(root.optJSONArray("items"))
             stickers = readStickers(root.optJSONArray("stickers"))
             notes = readNotes(root.optJSONArray("notes"))
+            sounds = readSounds(root.optJSONArray("sounds"))
             lastId = (items.map { it.id } + stickers.map { it.id } + notes.map { it.id }).maxOrNull() ?: 0L
         } catch (e: Exception) {
             // Keep the unreadable file instead of overwriting it with an empty one.
@@ -62,9 +66,11 @@ class Store(private val ctx: Context) {
                         note = o.optString("note", ""),
                         // v1.0.0 stored "rem = -1" for off; keep that meaning
                         notify = if (o.has("notify")) o.optBoolean("notify", true) else o.optInt("rem", -1) >= 0,
-                        times = o.optInt("times", 1).coerceIn(1, 10),
-                        interval = o.optInt("interval", 5).coerceIn(1, 180),
+                        times = o.optInt("times", 1).coerceIn(1, 50),
+                        interval = o.optInt("interval", 5).coerceIn(1, 720),
                         fav = o.optBoolean("fav", false),
+                        allDay = if (o.has("allDay")) o.optBoolean("allDay", false) else o.optInt("min", -1) < 0,
+                        sound = o.optString("sound", ""),
                     ),
                 )
             } catch (e: Exception) {
@@ -80,7 +86,7 @@ class Store(private val ctx: Context) {
         for (n in 0 until a.length()) {
             val o = a.optJSONObject(n) ?: continue
             try {
-                out.add(Sticker(o.getLong("id"), o.getLong("day"), o.optString("emoji", "⭐"), o.optBoolean("img", false)))
+                out.add(Sticker(o.getLong("id"), o.getLong("day"), o.optString("emoji", "⭐"), o.optBoolean("img", false), o.optBoolean("gif", false)))
             } catch (e: Exception) {
                 // skip a broken entry
             }
@@ -103,6 +109,8 @@ class Store(private val ctx: Context) {
         put("times", i.times)
         put("interval", i.interval)
         put("fav", i.fav)
+        put("allDay", i.allDay)
+        put("sound", i.sound)
     }
 
     private fun toJson(withImages: Boolean): JSONObject {
@@ -119,8 +127,9 @@ class Store(private val ctx: Context) {
             o.put("day", st.epochDay)
             o.put("emoji", st.emoji)
             o.put("img", st.hasImage)
+            o.put("gif", st.isGif)
             if (withImages && st.hasImage) {
-                val f = File(stickerDir, "${st.id}.png")
+                val f = stickerFile(st)
                 if (f.exists()) o.put("imgData", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
             }
             sa.put(o)
@@ -131,6 +140,9 @@ class Store(private val ctx: Context) {
             na.put(JSONObject().put("id", n.id).put("title", n.title).put("body", n.body).put("fav", n.fav).put("updated", n.updated))
         }
         root.put("notes", na)
+        val so = JSONArray()
+        sounds.forEach { c -> so.put(JSONObject().put("id", c.id).put("name", c.name).put("ext", c.ext)) }
+        root.put("sounds", so)
         return root
     }
 
@@ -155,6 +167,34 @@ class Store(private val ctx: Context) {
             }
         }
         return out
+    }
+
+    private fun readSounds(a: JSONArray?): List<CustomSound> {
+        val out = ArrayList<CustomSound>()
+        if (a == null) return out
+        for (n in 0 until a.length()) {
+            val o = a.optJSONObject(n) ?: continue
+            try {
+                out.add(CustomSound(o.getLong("id"), o.optString("name", "Sound"), o.optString("ext", "audio")))
+            } catch (e: Exception) {
+                // skip a broken entry
+            }
+        }
+        return out
+    }
+
+    fun addSound(name: String, ext: String, bytes: ByteArray): CustomSound {
+        val c = CustomSound(newId(), name, ext)
+        File(soundDir, "${c.id}.${c.ext}").writeBytes(bytes)
+        sounds = sounds + c
+        save()
+        return c
+    }
+
+    fun deleteSound(id: Long) {
+        sounds.firstOrNull { it.id == id }?.let { File(soundDir, "${it.id}.${it.ext}").delete() }
+        sounds = sounds.filter { it.id != id }
+        save()
     }
 
     fun upsertNote(note: Note) {
@@ -182,12 +222,52 @@ class Store(private val ctx: Context) {
         save()
     }
 
-    fun addSticker(epochDay: Long, emoji: String, image: Bitmap?): Sticker {
-        val id = newId()
-        if (image != null) {
-            File(stickerDir, "$id.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    fun stickerFile(st: Sticker): File = File(stickerDir, "${st.id}" + if (st.isGif) ".gif" else ".png")
+
+    /** Saves a picture or GIF as a sticker: a big copy for the preview and a small square thumbnail for the calendar. */
+    private fun writeStickerFiles(id: Long, bytes: ByteArray, gif: Boolean): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1024) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return false
+        val side = minOf(bmp.width, bmp.height)
+        val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        val thumb = Bitmap.createScaledBitmap(square, 192, 192, true)
+        File(stickerDir, "${id}_t.png").outputStream().use { thumb.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (gif) {
+            File(stickerDir, "$id.gif").writeBytes(bytes)
+        } else {
+            val longest = maxOf(bmp.width, bmp.height)
+            val big = if (longest > 1024) {
+                val k = 1024f / longest
+                Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+            } else {
+                bmp
+            }
+            File(stickerDir, "$id.png").outputStream().use { big.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        val st = Sticker(id, epochDay, emoji, image != null)
+        return true
+    }
+
+    fun addSticker(epochDay: Long, emoji: String, uri: Uri?): Sticker {
+        val id = newId()
+        var has = false
+        var gif = false
+        if (uri != null) {
+            try {
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.size <= 15 * 1024 * 1024) {
+                    gif = bytes.size > 6 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()
+                    has = writeStickerFiles(id, bytes, gif)
+                }
+            } catch (e: Exception) {
+                has = false
+            }
+        }
+        val st = Sticker(id, epochDay, emoji, has, has && gif)
         stickers = stickers + st
         save()
         return st
@@ -195,13 +275,16 @@ class Store(private val ctx: Context) {
 
     fun deleteSticker(id: Long) {
         File(stickerDir, "$id.png").delete()
+        File(stickerDir, "$id.gif").delete()
+        File(stickerDir, "${id}_t.png").delete()
         bitmapCache.remove(id)
         stickers = stickers.filter { it.id != id }
         save()
     }
 
     fun stickerBitmap(id: Long): Bitmap? = bitmapCache.getOrPut(id) {
-        val f = File(stickerDir, "$id.png")
+        val t = File(stickerDir, "${id}_t.png")
+        val f = if (t.exists()) t else File(stickerDir, "$id.png")
         if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
     }
 
@@ -246,14 +329,16 @@ class Store(private val ctx: Context) {
                     val o = sa.optJSONObject(n) ?: continue
                     val data = o.optString("imgData", "")
                     if (data.isNotEmpty()) {
-                        File(stickerDir, "${o.optLong("id")}.png").writeBytes(Base64.decode(data, Base64.NO_WRAP))
+                        val sid = o.optLong("id")
+                        val b = Base64.decode(data, Base64.NO_WRAP)
+                        if (!writeStickerFiles(sid, b, o.optBoolean("gif", false))) File(stickerDir, "$sid.png").writeBytes(b)
                     }
                 }
             }
             items = newItems
             notes = newNotes
             stickers = newStickers.map { st ->
-                if (st.hasImage && !File(stickerDir, "${st.id}.png").exists()) st.copy(hasImage = false) else st
+                if (st.hasImage && !stickerFile(st).exists()) st.copy(hasImage = false) else st
             }
             lastId = maxOf(lastId, (items.map { it.id } + stickers.map { it.id }).maxOrNull() ?: 0L)
             save()

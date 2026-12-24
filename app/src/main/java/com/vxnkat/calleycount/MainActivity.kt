@@ -21,6 +21,9 @@ class MainActivity : ComponentActivity() {
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         state.onImagePicked(uri)
     }
+    private val pickSound = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        state.onSoundPicked(uri)
+    }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,6 +32,7 @@ class MainActivity : ComponentActivity() {
             s.launchExport = { name -> createBackup.launch(name) }
             s.launchImport = { openBackup.launch(arrayOf("application/json", "text/plain", "*/*")) }
             s.launchPickImage = { pickImage.launch("image/*") }
+            s.launchPickSound = { pickSound.launch(arrayOf("audio/*")) }
             s.launchNotifPermission = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
         Reminders.ensureChannel(this)

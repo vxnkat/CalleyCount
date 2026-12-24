@@ -1,7 +1,7 @@
 [versions]
 # Fallbacks only. The release workflow passes -PappVersionName and -PappVersionCode.
-appVersionName = "1.0.1-Premium"
-appVersionCode = "2"
+appVersionName = "1.0.2"
+appVersionCode = "3"
 agp = "9.2.1"
 kotlin = "2.2.20"
 coreKtx = "1.17.0"

@@ -112,6 +112,7 @@ fun CalleyApp(s: AppState) {
             s.editor?.let { ItemEditor(s, it) }
             s.noteEditor?.let { NoteEditor(s, it) }
             s.stickerEditor?.let { StickerEditor(s, it) }
+            s.stickerView?.let { StickerPreview(s, it) }
             if (s.moreOpen) MoreSheet(s)
             if (s.bellOpen) RemindersSheet(s)
             if (s.themeDialog) {

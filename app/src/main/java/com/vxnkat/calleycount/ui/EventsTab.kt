@@ -175,7 +175,7 @@ private fun EventCard(s: AppState, e: Item, diff: Long) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val time = if (e.minutes >= 0) Dates.fmtTime(e.minutes) else "All day"
+            val time = if (e.allDay) (if (e.minutes >= 0) "All day · ${Dates.fmtTime(e.minutes)}" else "All day") else if (e.minutes >= 0) Dates.fmtTime(e.minutes) else "All day"
             Text(
                 "$time · ${e.category.label}",
                 style = MaterialTheme.typography.bodySmall,
